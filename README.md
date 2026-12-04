@@ -91,6 +91,7 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 |---------|-------------|
 | Interview, then send | Asks only about missing conditions as choices, then builds an instruction Pickle gets in one pass |
 | Pickle capability cards | What it can do, how to ask, what people must do, and its limits, in 17 cards |
+| Use-case library | Real cases across side gigs, shopping, travel, calls, work, daily life, family and monitoring, with ready-made instructions and pitfalls. Ask "what can Pickle do for me?" and get suggestions for your situation |
 | Messenger panel | Opens by itself when you call oheasy — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
 | Send from anywhere | Talk to Claude, or type in the panel input (`send ⏎`) |
 | Confirmation cards | Choices are asked and answered; payment, login, and verification codes go to you |

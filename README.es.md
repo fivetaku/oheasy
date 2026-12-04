@@ -91,6 +91,7 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 |---------|-------------|
 | Entrevista y envío | Pregunta con opciones solo las condiciones que faltan y crea una instrucción que Pickle entiende a la primera |
 | Fichas de capacidades de Pickle | Qué puede hacer, cómo pedirlo, qué le toca a la persona y sus límites, en 17 fichas |
+| Biblioteca de casos de uso | Casos reales de trabajos extra, compras, viajes, llamadas, trabajo, vida diaria, familia y monitoreo, con instrucciones listas y precauciones. Pregunta "¿qué puede hacer Pickle por mí?" y recibe sugerencias para tu situación |
 | Panel de mensajería | Se abre solo al llamar a oheasy — tus instrucciones y las respuestas de Pickle como burbujas, con barra de desplazamiento y desplazamiento automático |
 | Enviar desde cualquier sitio | Hablarle a Claude o escribir directamente en el campo del panel (`send ⏎`) |
 | Gestión de tarjetas de confirmación | Las opciones se preguntan y se responden; pagos, inicios de sesión y códigos de verificación pasan a ti |
