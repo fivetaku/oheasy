@@ -19,16 +19,38 @@ function pane(offset: number, bodyRows: number) {
   } as const
 }
 
-async function boot($: any, on: any) {
+let opened = 0
+
+async function boot($: any, on: any, activate = true) {
+  opened = 0
   on('command.register', () => ({ value: { command: 'x' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => {
+    opened++
+    return { value: { isPlaced: true } }
+  })
+  on('tool.call', () => ({ result: {} }))
   on('ui.scroll', () => ({ value: {} }))
   on('clock.every', () => ({ value: undefined }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/p' } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ entries, at: 1796000000 }), stderr: '' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  if (activate) await $.tool.call({ tool: 'Skill', skill: 'oheasy:oheasy' })
 }
+
+test('세션 시작만으로는 패널이 열리지 않고, 오이지 스킬을 부르면 열린다', async ($, on) => {
+  await boot($, on, false)
+  expect(opened).toBe(0)
+  await $.tool.call({ tool: 'Skill', skill: 'oheasy:oheasy' })
+  expect(opened).toBe(1)
+})
+
+test('다른 스킬이나 명령은 패널을 열지 않는다', async ($, on) => {
+  await boot($, on, false)
+  await $.tool.call({ tool: 'Skill', skill: 'dd:dd' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(opened).toBe(0)
+})
 
 test('긴 대화면 스크롤바가 보이고 손잡이가 위치를 따라간다', async ($, on) => {
   await boot($, on)

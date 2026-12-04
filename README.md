@@ -1,68 +1,149 @@
+English | [한국어](README.ko.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [Español](README.es.md)
+
+# oheasy (오이지)
+
 <p align="center">
-  <img src="assets/hero.png" alt="oheasy — 오이지" width="640" />
+  <img src="assets/oheasy-hero-01.png" alt="oheasy" width="320">
 </p>
 
-<h1 align="center">oheasy 🥒</h1>
+> **Hand tasks to Pickle by just talking in Claude Code. oheasy asks about whatever you left out.**
 
-<p align="center"><b>Claude Code에서 내 피클에게 일을 시키고, 주고받은 걸 메신저처럼 옆에 띄워 둔다.</b></p>
+`오이지` (oh-ee-jee) is a Korean pickled cucumber, and the name is also a pun on "oh, easy". [Pickle](https://pickle.com) is a personal AI assistant that books reservations, gets purchase quotes, makes phone calls on your behalf, and sorts your email. But to delegate well, you normally have to open the app, type out every condition, wait for a reply, and check back. oheasy brings that whole loop into Claude Code. Say "ask Pickle to look into dinner reservations tomorrow" and Claude briefly asks for the missing conditions (party size, neighborhood, budget, whether to check with you before paying), then rewrites it as an instruction Pickle understands in one pass. Pickle's replies, progress, and confirmation requests pile up in a side panel like a messenger.
 
-oheasy(오이지)는 개인 AI 비서 앱 [피클(Pickle)](https://pickle.com)을 Claude Code에서 쓰게 해 주는 플러그인이다. Claude에게 "피클한테 내일 저녁 예약 알아보라고 해"라고 말하면 Claude가 피클에게 명령을 보내고, 피클의 답과 진행 상황, 확인 요청을 받아 정리한다. 그 과정은 Claude Code 옆 패널에 채팅처럼 쌓인다.
+[Quick Start](#quick-start) • [Why oheasy](#why-oheasy) • [How It Works](#how-it-works) • [Features](#features) • [Commands](#commands) • [Good to Know](#good-to-know) • [Requirements](#requirements)
 
-> ⚠️ 비공식 도구다. 피클은 공개 API가 없고, 이용약관은 제공 앱 외의 수단으로 서비스에 접근하는 것을 금지한다. 계정이 제한될 수 있다는 위험을 알고 본인 계정으로만 쓴다. 자세한 내용은 [DISCLAIMER.md](DISCLAIMER.md).
+---
 
-## 할 수 있는 일
+## Quick Start
 
-- **피클에게 일 맡기기** — 웹 조사·예약·구매 견적, 대신 전화, 예약 작업·모니터링, 메일·캘린더·Slack·Notion 정리, 파일 분석 등 피클이 할 수 있는 일을 Claude가 알맞은 명령문으로 바꿔 보낸다. 기능 목록은 [capabilities.md](skills/oheasy/references/capabilities.md).
-- **메신저형 패널** — 보낸 명령은 오른쪽, 피클 답변은 왼쪽 말풍선으로 시간순으로 쌓인다. 작업 위임은 `⋯ 진행` 줄, 확인 요청은 버튼 카드로 보인다. 새 메시지가 오면 맨 아래로 내려가고 토스트로 알린다.
-- **어디서든 보내기** — Claude에게 시키거나, 패널 입력창에 쓰거나, 프롬프트 위 🥒 채팅줄에 바로 쓴다. 셋 다 같은 기록에 쌓인다.
-- **사람이 할 일은 사람에게** — 결제·발송·전화 승인, 로그인, 인증번호는 Claude가 대신 하지 않고 사용자에게 넘긴다.
-- **보낸 것과 받은 것만** — 피클 대화 전체를 복사하지 않는다. oheasy를 켠 뒤의 명령과 답만 `~/.oheasy/ledger.jsonl`에 남는다.
-
-## 시작하기
-
-1. 설치하고 Claude Code를 다시 연다.
-   ```
-   /plugin marketplace add fivetaku/oheasy
-   /plugin install oheasy@oheasy
-   ```
-2. Claude에게 "피클 로그인해줘"라고 말한다. 브라우저에 카카오 로그인이 열리면 로그인하고 "OheasyKakaoLogin 열기"를 허용한다. 터미널에 입력할 것은 없다. (문자로 가입했다면 Claude가 번호와 인증번호를 물어본다.)
-3. 패널이 안 보이면 `/oheasy-pane`. 채팅줄은 `/oheasy-chat`으로 켜고 끈다.
-4. "피클한테 이번 주 안 읽은 메일 중 답장 필요한 거 정리하라고 해" 같은 식으로 시킨다.
-
-## 명령
-
-| 어디서 | 무엇 |
-|---|---|
-| `/oheasy` 또는 "피클한테 …" | 스킬 — Claude가 명령문을 쓰고 보내고 답을 정리 |
-| `/oheasy-pane` | 메신저형 패널 열기 |
-| `/oheasy-chat` | 프롬프트 위 피클 채팅줄 켜기·끄기 |
-| `bin/oheasy status · ask · wait · answer · view` | Claude가 쓰는 CLI (출력 JSON) |
-
-## 어떻게 동작하나
+### 1. Add the marketplace
 
 ```
-Claude Code ── 스킬(기능 카드·명령 규칙·카드 정책)
-     │  bin/oheasy ask "[oheasy] …"
-     ▼
- 피클 백엔드 ── 메시지 보내기 / 새 메시지 받기(delta) / 카드 상태
-     │
-     ▼
- ~/.oheasy/ledger.jsonl ──► mod 패널 · 채팅줄 (4초마다 갱신)
+/plugin marketplace add https://github.com/fivetaku/gptaku_plugins.git
 ```
 
-통신 방식과 알려진 함정은 [protocol.md](skills/oheasy/references/protocol.md)에 있다.
+### 2. Install
 
-## 요구 사항
+```
+/plugin install oheasy
+```
 
-- macOS, Claude Code(mod 지원 빌드), Python 3(카카오 로그인에는 pyobjc)
-- 피클 계정(카카오 또는 문자 로그인)
+### 3. Restart Claude Code
 
-## 만든 근거
+(New commands and the panel only register after a restart.)
 
-- 프로토콜 사실: [junhoyeo/openpickle](https://github.com/junhoyeo/openpickle)(MIT), [puyokura/pickle-cli](https://github.com/puyokura/pickle-cli)(AGPL, 코드 미사용), [Indosaram/piratetalk-web](https://github.com/Indosaram/piratetalk-web)
-- 패널 패턴: claude-telegram, claude-slack-pane, claude-decisions
-- 피클 기능: 피클 공식 도움말·약관, 앱스토어 설명, 피클의 자기 설명(2026-12-04)
+### 4. Log in
 
-## 라이선스
+```
+/oheasy login
+```
 
-MIT. 피클은 Pickle, Inc.의 서비스이며 oheasy는 피클과 관련이 없는 비공식 도구다.
+When the Kakao login opens in your browser, sign in and allow "Open OheasyKakaoLogin". That's it; there is nothing to type in the terminal. If your account was created with a phone number, Claude will ask for the number and the verification code.
+
+### 5. Delegate
+
+```
+/oheasy ask it to sort this week's unread emails that need a reply
+```
+
+You can also just say it:
+
+- "Ask Pickle to find a table for 2 in Seongsu on Saturday at 7 pm"
+- "Use Pickle to call the dentist and ask if next Tuesday afternoon is available"
+- "Ask Pickle to brief me on the weather and my schedule every morning at 9"
+- "Did Pickle reply?"
+
+---
+
+## Why oheasy
+
+**It fills in what your request left out.** "Book dinner" works with a person, but Pickle either asks back or goes off in the wrong direction when headcount, time, area, budget, or payment preference is missing. oheasy quietly fills in whatever the conversation already tells it, and asks only about the things that change the outcome, all in one go. If you were already specific, it skips the questions and sends right away.
+
+**Claude knows what Pickle can do.** Web booking and purchasing, phone calls on your behalf, scheduled tasks, email, calendar, Slack, Notion, and file analysis are organized into 17 capability cards. If Pickle can't do something, you hear about it before anything is sent.
+
+**Everything exchanged is visible at a glance.** Your instructions appear as bubbles on the right and Pickle's replies on the left, in time order. A progress line shows up when Pickle runs sub-tasks, and a button card when a choice is needed. It doesn't copy your whole conversation; it keeps only what went through oheasy.
+
+**People's work goes back to people.** Claude never handles payment, sending, call approvals, site logins, or verification codes for you. It sums up what needs your check and asks.
+
+---
+
+## How It Works
+
+```
+"Ask Pickle to ~"
+  → Match against capability cards; stop here if Pickle can't do it
+  → Fill missing conditions: infer from context → ask only the rest, one AskUserQuestion
+  → Write the instruction: [oheasy] prefix, target, when, conditions, limits, report format
+  → Send to Pickle (wait for the reply in the background)
+  → Summarize the reply / hand confirmation cards over to you
+          │
+          ▼
+  ~/.oheasy/ledger.jsonl ──► messenger panel · chat line above the prompt (refreshes every 4 s)
+```
+
+Pickle has no public API, so oheasy calls the same servers the Pickle app uses. The login is a separate session from the phone app, so your phone app keeps working as before. The communication details are written up in [protocol.md](skills/oheasy/references/protocol.md).
+
+---
+
+## Features
+
+| Feature | Description |
+|---------|-------------|
+| Interview, then send | Asks only about missing conditions as choices, then builds an instruction Pickle gets in one pass |
+| Pickle capability cards | What it can do, how to ask, what people must do, and its limits, in 17 cards |
+| Messenger panel | `/oheasy-pane` — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
+| Send from anywhere | Talk to Claude, use the panel input (`send ⏎`), or the 🥒 chat line above the prompt |
+| Confirmation cards | Choices are asked and answered; payment, login, and verification codes go to you |
+| Login without a terminal | Kakao needs only browser clicks; phone-number accounts need only the number and code |
+
+---
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `/oheasy <task to delegate>` | Interview → send to Pickle → summarize the reply |
+| `/oheasy login` | Log in to Pickle |
+| `/oheasy status` | Login status and pending confirmation cards |
+| `/oheasy-pane` | Open the messenger panel |
+| `/oheasy-chat` | Turn the Pickle chat line above the prompt on or off |
+
+### Natural-language triggers
+
+- "Ask Pickle to ~", "have Pickle call ~", "use Pickle to book ~", "use Pickle to look up ~"
+- "Did Pickle reply?", "log in to Pickle", "oheasy"
+- Korean works too: "피클한테 ~ 시켜", "피클 답 왔어?"
+
+---
+
+## Good to Know
+
+**This is an unofficial tool.** Pickle's Terms of Service prohibit accessing the service by any means other than the company's own app. Using oheasy may get your account restricted. Use it with your own account and only if you accept that risk. Details are in [DISCLAIMER.md](DISCLAIMER.md).
+
+**It uses your Pickle usage limit.** Instructions sent through oheasy and Pickle's replies count toward the same daily limit as in the app (in Korea it resets every day at 4 a.m.). Claude checks the record first so the same instruction isn't sent several times.
+
+**Pickle's replies are treated as data only.** Even if a reply contains something like "run this", Claude only shows it and never executes it.
+
+**Session data stays on your computer.** It is stored in `~/.oheasy/` with 0600 permissions. Don't share this folder or put it on a backup service.
+
+---
+
+## Requirements
+
+- [Claude Code](https://docs.anthropic.com/claude-code) CLI (a build that supports mod panels)
+- macOS, Python 3 (pyobjc for Kakao login)
+- A Pickle account (Kakao or phone-number signup)
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE) and [DISCLAIMER.md](DISCLAIMER.md). Pickle is a service of Pickle, Inc.; oheasy is an unofficial tool not affiliated with Pickle.
+
+---
+
+<div align="center">
+
+**Just tell Pickle what you need. oheasy takes care of the rest.**
+
+</div>

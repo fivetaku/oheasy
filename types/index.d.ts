@@ -15,6 +15,6 @@ export type Feed = { entries: Entry[]; error: string | null; updatedAt: number; 
 
 declare module 'claude-code' {
   interface PluginState {
-    oheasy: { feed: Shaped<Feed>; chatOn: Shaped<boolean> }
+    oheasy: { feed: Shaped<Feed>; chatOn: Shaped<boolean>; draft: Shaped<string>; active: Shaped<boolean> }
   }
 }

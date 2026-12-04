@@ -1,10 +1,13 @@
 {
   "name": "oheasy",
-  "version": "0.1.1",
-  "description": "Claude Code에서 내 피클(Pickle)에게 일을 시키고, 보낸 명령과 피클 답변을 메신저처럼 옆 패널에 정리한다",
-  "author": { "name": "fivetaku" },
+  "version": "0.2.0",
+  "description": "Use your Pickle AI assistant from Claude Code: Claude interviews you for the missing details, sends the task to Pickle, and keeps the conversation in a messenger-style side pane.",
+  "author": { "name": "fivetaku", "url": "https://github.com/fivetaku" },
+  "homepage": "https://github.com/fivetaku/oheasy",
+  "repository": "https://github.com/fivetaku/oheasy",
   "license": "MIT",
-  "keywords": ["pickle", "피클", "agent", "mod", "pane"],
+  "keywords": ["pickle", "피클", "assistant", "agent", "mod", "pane", "oheasy"],
   "skills": "./skills",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "dependencies": ["gptaku-core"]
 }

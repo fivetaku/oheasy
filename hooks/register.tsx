@@ -11,6 +11,10 @@ const feed = atom({ plugin: 'oheasy', key: 'feed' } as const, { entries: [], err
   shape: 'feed-1',
 })
 
+const draft = atom({ plugin: 'oheasy', key: 'draft' } as const, '', { shape: 'draft-1' })
+
+const active = atom({ plugin: 'oheasy', key: 'active' } as const, false, { shape: 'active-1' })
+
 const chatOn = atom({ plugin: 'oheasy', key: 'chatOn' } as const, true, { shape: 'chat-1' })
 
 const CARD_LABEL: Record<string, string> = {
@@ -45,7 +49,8 @@ function textRows(text: string, inner: number): number {
 }
 
 function bubbleWidth(text: string, max: number): number {
-  return Math.min(max, Math.max(...text.split('\n').map(l => dw(l)), 1) + 4)
+  // 테두리 2 + 좌우 여백 2 + 줄바꿈 여유 2. 너무 좁으면 한글이 한 글자씩 세로로 떨어진다
+  return Math.min(max, Math.max(10, Math.max(...text.split('\n').map(l => dw(l)), 1) + 6))
 }
 
 // 패널 트리의 대략적인 높이(줄). 스크롤바 손잡이 크기·위치 계산용
@@ -114,6 +119,28 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
   }
 }
 
+let ticking = false
+
+async function activate($: any) {
+  const was = await read($, active)
+  if (!was) await update($, active, () => true)
+  if (!was) void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클' })
+  if (!ticking) {
+    ticking = true
+    $.clock.every(POLL_MS, () => refresh($))
+    await refresh($, 'view')
+  }
+}
+
+async function submit($: any, text: string) {
+  await update($, draft, () => '')
+  await send($, text)
+}
+
+async function submitDraft($: any) {
+  await submit($, await read($, draft))
+}
+
 async function send($: any, text: string) {
   const t = text.trim()
   if (!t) return
@@ -131,13 +158,21 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'oheasy-pane', description: '피클 대화 패널 열기 (oheasy)' })
     await $.command.register({ name: 'oheasy-chat', description: '프롬프트 위 피클 채팅줄 켜기/끄기 (oheasy)' })
-    void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클' })
-    await refresh($, 'view')
-    $.clock.every(POLL_MS, () => refresh($))
+    // 패널·폴링은 상시 켜지 않는다. 오이지 스킬이 움직일 때(activate) 켠다.
+    return next(e)
+  })
+
+  // 오이지 스킬 호출이나 bin/oheasy 실행을 보면 패널을 연다
+  on('tool.call', async ($, e, next) => {
+    const isOheasy =
+      (e.tool === 'Skill' && String((e as any).skill ?? '').includes('oheasy')) ||
+      (e.tool === 'Bash' && String((e as any).command ?? '').includes('/bin/oheasy'))
+    if (isOheasy) await activate($)
     return next(e)
   })
 
   on('command.run', { command: 'oheasy-pane' }, async $ => {
+    await activate($)
     await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', focus: true })
     await refresh($)
     await scrollEnd($)
@@ -151,7 +186,7 @@ export const register: Register = on => {
 
   // 프롬프트 바로 위 채팅줄: 최근 피클 한 줄 + 피클에게 바로 보내는 입력칸
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!(await read($, chatOn))) return next(e)
+    if (!(await read($, active)) || !(await read($, chatOn))) return next(e)
     const { Box, Text, Input } = $.ui.resolve(e)
     const f = await read($, feed)
     const last = [...f.entries].reverse().find(m => m.kind !== 'sent')
@@ -171,10 +206,11 @@ export const register: Register = on => {
     const width = e.props.bodyColumns ?? e.viewport?.columns ?? 60
     const bubble = Math.max(20, Math.floor((width - 2) * 0.8))
     const shown = f.entries.slice(-80)
-    const total = (shown.length ? shown.reduce((n, m) => n + entryRows(m, bubble), 0) : 1) + (f.error ? 1 : 0) + 1
+    const total = (shown.length ? shown.reduce((n, m) => n + entryRows(m, bubble), 0) : 1) + (f.error ? 1 : 0) + 5
     const rows = e.props.scroll?.bodyRows ?? 0
     const offset = e.props.scroll?.offset ?? 0
     const bar = scrollbar(total, rows, offset)
+    const text = await read($, draft)
 
     return (
       <Box flexDirection="column" flexGrow={1} paddingRight={bar.length ? 2 : 0}>
@@ -234,7 +270,12 @@ export const register: Register = on => {
           })}
         </Box>
         {f.error && <Text color="red">⚠ {f.error}</Text>}
-        <Input key="say" placeholder={f.busy ? '보내는 중…' : '피클에게 보내기'} submitLabel="send" onSubmit={v => send($, v)} />
+        <Box key="composer" flexDirection="column" borderStyle="round" borderColor={f.busy ? 'gray' : 'cyan'} paddingX={1}>
+          <Input key="say" rows={2} value={text} placeholder={f.busy ? '보내는 중…' : '피클에게 보내기'} submitLabel="send ⏎" onInput={v => update($, draft, () => v)} onSubmit={v => submit($, v)} />
+          <Box justifyContent="flex-end">
+            <Button key="send" variant="primary" onPress={() => submitDraft($)}>send ⏎</Button>
+          </Box>
+        </Box>
       </Box>
     )
   })
