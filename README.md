@@ -78,7 +78,7 @@ You can also just say it:
   → Summarize the reply / hand confirmation cards over to you
           │
           ▼
-  ~/.oheasy/ledger.jsonl ──► messenger panel · chat line above the prompt (refreshes every 4 s)
+  ~/.oheasy/ledger.jsonl ──► messenger panel (opens when you call oheasy, refreshes every 4 s)
 ```
 
 Pickle has no public API, so oheasy calls the same servers the Pickle app uses. The login is a separate session from the phone app, so your phone app keeps working as before. The communication details are written up in [protocol.md](skills/oheasy/references/protocol.md).
@@ -91,8 +91,8 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 |---------|-------------|
 | Interview, then send | Asks only about missing conditions as choices, then builds an instruction Pickle gets in one pass |
 | Pickle capability cards | What it can do, how to ask, what people must do, and its limits, in 17 cards |
-| Messenger panel | `/oheasy-pane` — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
-| Send from anywhere | Talk to Claude, use the panel input (`send ⏎`), and the 🥒 chat line above the prompt only when turned on with `/oheasy-chat` |
+| Messenger panel | Opens by itself when you call oheasy — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
+| Send from anywhere | Talk to Claude, or type in the panel input (`send ⏎`) |
 | Confirmation cards | Choices are asked and answered; payment, login, and verification codes go to you |
 | Login without a terminal | Kakao needs only browser clicks; phone-number accounts need only the number and code |
 
@@ -105,8 +105,6 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 | `/oheasy <task to delegate>` | Interview → send to Pickle → summarize the reply |
 | `/oheasy login` | Log in to Pickle |
 | `/oheasy status` | Login status and pending confirmation cards |
-| `/oheasy-pane` | Open the messenger panel |
-| `/oheasy-chat` | Turn the Pickle chat line above the prompt on or off |
 
 ### Natural-language triggers
 

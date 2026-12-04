@@ -78,7 +78,7 @@
   → 整理回复 / 如果是确认卡片就交给你处理
           │
           ▼
-  ~/.oheasy/ledger.jsonl ──► 聊天面板 · 提示符上方的聊天行（每 4 秒刷新）
+  ~/.oheasy/ledger.jsonl ──► 聊天面板（调用 oheasy 时自动打开，每 4 秒刷新）
 ```
 
 Pickle 没有公开 API，所以 oheasy 直接调用 Pickle 应用使用的服务器。登录是与手机应用相互独立的会话，手机应用可以照常使用。通信方式整理在 [protocol.md](skills/oheasy/references/protocol.md)。
@@ -91,8 +91,8 @@ Pickle 没有公开 API，所以 oheasy 直接调用 Pickle 应用使用的服�
 |------|------|
 | 先访谈再发送 | 只用选项询问缺失的条件，生成 Pickle 一次就能看懂的指令 |
 | Pickle 功能卡 | 能做什么、怎么委托、人要做什么、有哪些限制，整理成 17 张卡 |
-| 聊天面板 | `/oheasy-pane` — 把发出的指令和 Pickle 的回复显示为气泡，带滚动条和自动滚动 |
-| 随处发送 | 对 Claude 说、面板输入框（`send ⏎`）；提示符上方的 🥒 聊天行仅在用 `/oheasy-chat` 打开时显示 |
+| 聊天面板 | 调用 oheasy 时自动打开 — 把发出的指令和 Pickle 的回复显示为气泡，带滚动条和自动滚动 |
+| 随处发送 | 对 Claude 说，或直接在面板输入框（`send ⏎`）里写 |
 | 处理确认卡片 | 选项由你回答，付款·登录·验证码交给你本人 |
 | 无需终端的登录 | Kakao 只需在浏览器里点击，手机号账号只需号码和验证码 |
 
@@ -105,8 +105,6 @@ Pickle 没有公开 API，所以 oheasy 直接调用 Pickle 应用使用的服�
 | `/oheasy <要委托的事>` | 访谈 → 发送给 Pickle → 整理回复 |
 | `/oheasy login` | 登录 Pickle |
 | `/oheasy status` | 登录状态和待处理的确认卡片 |
-| `/oheasy-pane` | 打开聊天面板 |
-| `/oheasy-chat` | 开启或关闭提示符上方的 Pickle 聊天行 |
 
 ### 自然语言触发
 

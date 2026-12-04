@@ -35,7 +35,7 @@ If both STAR_ASK and AUTOUPDATE_ASK appear, put both questions in ONE AskUserQue
 | (none) | Run `status`. If logged out, log in (SKILL.md §1). Then ask what to hand to Pickle. |
 | `login` | Log in (SKILL.md §1) — never ask the user to run a terminal command. |
 | `status` | `bin/oheasy status`, then report login state and open approval cards in one line. |
-| `pane` | Tell the user to run `/oheasy-pane` (the messenger pane) or `/oheasy-chat` (the chat row above the prompt). |
+| `pane` | Run `bin/oheasy status` — calling the CLI opens the messenger pane by itself. |
 | anything else | The task for Pickle → interview (SKILL.md §2) → send (§3) → approval cards (§4). |
 
 `$ARGUMENTS` holds the raw input.

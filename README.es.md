@@ -78,7 +78,7 @@ También puedes decirlo con tus palabras:
   → Resumir la respuesta / si es una tarjeta de confirmación, pasártela a ti
           │
           ▼
-  ~/.oheasy/ledger.jsonl ──► panel de mensajería · línea de chat sobre el prompt (se actualiza cada 4 s)
+  ~/.oheasy/ledger.jsonl ──► panel de mensajería (se abre al llamar a oheasy, se actualiza cada 4 s)
 ```
 
 Pickle no tiene una API pública, así que oheasy llama directamente a los servidores que usa la app de Pickle. El inicio de sesión es una sesión independiente de la app del móvil, por lo que esta sigue funcionando igual. Los detalles de la comunicación están en [protocol.md](skills/oheasy/references/protocol.md).
@@ -91,8 +91,8 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 |---------|-------------|
 | Entrevista y envío | Pregunta con opciones solo las condiciones que faltan y crea una instrucción que Pickle entiende a la primera |
 | Fichas de capacidades de Pickle | Qué puede hacer, cómo pedirlo, qué le toca a la persona y sus límites, en 17 fichas |
-| Panel de mensajería | `/oheasy-pane` — tus instrucciones y las respuestas de Pickle como burbujas, con barra de desplazamiento y desplazamiento automático |
-| Enviar desde cualquier sitio | Hablarle a Claude, el campo de entrada del panel (`send ⏎`) y la línea de chat 🥒 sobre el prompt solo si la activas con `/oheasy-chat` |
+| Panel de mensajería | Se abre solo al llamar a oheasy — tus instrucciones y las respuestas de Pickle como burbujas, con barra de desplazamiento y desplazamiento automático |
+| Enviar desde cualquier sitio | Hablarle a Claude o escribir directamente en el campo del panel (`send ⏎`) |
 | Gestión de tarjetas de confirmación | Las opciones se preguntan y se responden; pagos, inicios de sesión y códigos de verificación pasan a ti |
 | Inicio de sesión sin terminal | Con Kakao solo hay que hacer clic en el navegador; con cuentas por teléfono, solo el número y el código |
 
@@ -105,8 +105,6 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 | `/oheasy <tarea a delegar>` | Entrevista → envío a Pickle → resumen de la respuesta |
 | `/oheasy login` | Iniciar sesión en Pickle |
 | `/oheasy status` | Estado de la sesión y tarjetas de confirmación pendientes |
-| `/oheasy-pane` | Abrir el panel de mensajería |
-| `/oheasy-chat` | Activar o desactivar la línea de chat de Pickle sobre el prompt |
 
 ### Activadores en lenguaje natural
 

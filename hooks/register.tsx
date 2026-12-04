@@ -15,7 +15,6 @@ const draft = atom({ plugin: 'oheasy', key: 'draft' } as const, '', { shape: 'dr
 
 const active = atom({ plugin: 'oheasy', key: 'active' } as const, false, { shape: 'active-1' })
 
-const chatOn = atom({ plugin: 'oheasy', key: 'chatOn' } as const, false, { shape: 'chat-2' })
 
 const CARD_LABEL: Record<string, string> = {
   choice: '선택 요청',
@@ -122,9 +121,9 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
 let ticking = false
 
 async function activate($: any) {
-  const was = await read($, active)
-  if (!was) await update($, active, () => true)
-  if (!was) void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클' })
+  if (!(await read($, active))) await update($, active, () => true)
+  // 오이지를 부를 때마다 패널을 보장한다(닫았으면 다시 연다)
+  void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클' })
   if (!ticking) {
     ticking = true
     $.clock.every(POLL_MS, () => refresh($))
@@ -155,13 +154,6 @@ async function send($: any, text: string) {
 }
 
 export const register: Register = on => {
-  on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'oheasy-pane', description: '피클 대화 패널 열기 (oheasy)' })
-    await $.command.register({ name: 'oheasy-chat', description: '프롬프트 위 피클 채팅줄 켜기/끄기 (oheasy)' })
-    // 패널·폴링은 상시 켜지 않는다. 오이지 스킬이 움직일 때(activate) 켠다.
-    return next(e)
-  })
-
   // 오이지 스킬 호출이나 bin/oheasy 실행을 보면 패널을 연다
   on('tool.call', async ($, e, next) => {
     const isOheasy =
@@ -169,35 +161,6 @@ export const register: Register = on => {
       (e.tool === 'Bash' && String((e as any).command ?? '').includes('/bin/oheasy'))
     if (isOheasy) await activate($)
     return next(e)
-  })
-
-  on('command.run', { command: 'oheasy-pane' }, async $ => {
-    await activate($)
-    await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', focus: true })
-    await refresh($)
-    await scrollEnd($)
-    return { text: 'oheasy 패널을 열었습니다.' }
-  })
-
-  on('command.run', { command: 'oheasy-chat' }, async $ => {
-    const isOn = await update($, chatOn, v => !v)
-    return { text: isOn ? '프롬프트 위에 피클 채팅줄을 켰습니다.' : '피클 채팅줄을 껐습니다.' }
-  })
-
-  // 프롬프트 바로 위 채팅줄: 최근 피클 한 줄 + 피클에게 바로 보내는 입력칸
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!(await read($, active)) || !(await read($, chatOn))) return next(e)
-    const { Box, Text, Input } = $.ui.resolve(e)
-    const f = await read($, feed)
-    const last = [...f.entries].reverse().find(m => m.kind !== 'sent')
-    const open = f.entries.filter(isOpenCard).length
-    const peek = last ? (last.text.split('\n')[0] ?? '').slice(0, 70) : '아직 답변 없음'
-    return (
-      <Box flexDirection="column">
-        <Text dimColor>🥒 피클{open ? ` · 확인 대기 ${open}` : ''}: {peek}</Text>
-        <Input key="band-say" label="🥒 " placeholder={f.busy ? '보내는 중…' : '피클에게 바로 보내기 (Enter)'} submitLabel="send" onSubmit={v => send($, v)} />
-      </Box>
-    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
