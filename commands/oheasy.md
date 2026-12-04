@@ -1,6 +1,6 @@
 ---
 name: oheasy
-description: "Claude Code로 피클(Pickle)을 쉽게 — 짧게 인터뷰하고 피클에게 일을 시킨다"
+description: "Claude Code로 피클을 더욱 쉽게 - 오이지"
 argument-hint: "[피클에게 맡길 일 | login | status | pane]"
 allowed-tools:
   - Bash
