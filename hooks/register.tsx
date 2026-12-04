@@ -31,6 +31,44 @@ function isOpenCard(e: Entry): boolean {
   return e.kind === 'card' && (!e.state || e.state === 'pending')
 }
 
+
+// 화면 폭 계산: 한글·전각은 2칸
+function dw(text: string): number {
+  let n = 0
+  for (const ch of text) n += (ch.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1
+  return n
+}
+
+function textRows(text: string, inner: number): number {
+  const room = Math.max(1, inner)
+  return text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(dw(line) / room)), 0)
+}
+
+function bubbleWidth(text: string, max: number): number {
+  return Math.min(max, Math.max(...text.split('\n').map(l => dw(l)), 1) + 4)
+}
+
+// 패널 트리의 대략적인 높이(줄). 스크롤바 손잡이 크기·위치 계산용
+function entryRows(m: Entry, max: number): number {
+  if (m.kind === 'progress') return 2
+  const w = m.kind === 'card' ? max : bubbleWidth(m.text, max)
+  let rows = 1 + 2 + textRows(m.text || ' ', w - 4) + 1
+  if (m.kind === 'card') {
+    const open = isOpenCard(m)
+    if (open) rows += (m.options ?? []).length + (m.card_kind && m.card_kind !== 'choice' ? 1 : 0)
+    else rows += 1
+  }
+  return rows
+}
+
+function scrollbar(total: number, rows: number, offset: number): string[] {
+  if (total <= rows || rows < 3) return []
+  const thumb = Math.max(1, Math.round((rows * rows) / total))
+  const maxOffset = Math.max(1, total - rows)
+  const start = Math.min(rows - thumb, Math.round(((rows - thumb) * Math.min(offset, maxOffset)) / maxOffset))
+  return Array.from({ length: rows }, (_, i) => (i >= start && i < start + thumb ? '┃' : '│'))
+}
+
 let polling = false
 
 async function scrollEnd($: any) {
@@ -130,12 +168,23 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input } = $.ui.resolve(e)
     const f = await read($, feed)
-    const width = e.viewport?.columns ?? 60
-    const bubble = Math.max(20, Math.floor(width * 0.8))
+    const width = e.props.bodyColumns ?? e.viewport?.columns ?? 60
+    const bubble = Math.max(20, Math.floor((width - 2) * 0.8))
     const shown = f.entries.slice(-80)
+    const total = (shown.length ? shown.reduce((n, m) => n + entryRows(m, bubble), 0) : 1) + (f.error ? 1 : 0) + 1
+    const rows = e.props.scroll?.bodyRows ?? 0
+    const offset = e.props.scroll?.offset ?? 0
+    const bar = scrollbar(total, rows, offset)
 
     return (
-      <Box flexDirection="column" flexGrow={1}>
+      <Box flexDirection="column" flexGrow={1} paddingRight={bar.length ? 2 : 0}>
+        {bar.length > 0 && (
+          <Box key="scrollbar" position="absolute" top={offset} right={0} width={1} flexDirection="column">
+            {bar.map(c => (
+              <Text dimColor={c === '│'} color={c === '┃' ? 'green' : undefined}>{c}</Text>
+            ))}
+          </Box>
+        )}
         <Box flexDirection="column" flexGrow={1}>
           {shown.length === 0 && <Text dimColor>아직 주고받은 명령이 없어요. Claude에게 시키거나 아래에 입력하세요.</Text>}
           {shown.map((m, i) => {
@@ -144,7 +193,7 @@ export const register: Register = on => {
               return (
                 <Box key={`m${i}`} flexDirection="column" alignItems="flex-end" marginBottom={1}>
                   <Text dimColor>{who} {clock(m.at)}</Text>
-                  <Box borderStyle="round" borderColor="cyan" paddingX={1} width={Math.min(bubble, m.text.length + 4)}>
+                  <Box borderStyle="round" borderColor="cyan" paddingX={1} width={bubbleWidth(m.text, bubble)}>
                     <Text>{m.text}</Text>
                   </Box>
                 </Box>
@@ -177,7 +226,7 @@ export const register: Register = on => {
             return (
               <Box key={`m${i}`} flexDirection="column" alignItems="flex-start" marginBottom={1}>
                 <Text dimColor>피클 {clock(m.at)}</Text>
-                <Box borderStyle="round" borderColor="green" paddingX={1} width={Math.min(bubble, Math.max(...m.text.split('\n').map(l => l.length)) + 4)}>
+                <Box borderStyle="round" borderColor="green" paddingX={1} width={bubbleWidth(m.text, bubble)}>
                   <Text>{m.text}</Text>
                 </Box>
               </Box>
