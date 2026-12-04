@@ -20,6 +20,7 @@ function pane(offset: number, bodyRows: number) {
 }
 
 let opened = 0
+let passedOffset: number | undefined
 
 async function boot($: any, on: any, activate = true) {
   opened = 0
@@ -29,7 +30,10 @@ async function boot($: any, on: any, activate = true) {
     return { value: { isPlaced: true } }
   })
   on('tool.call', () => ({ result: {} }))
-  on('ui.scroll', () => ({ value: {} }))
+  on('ui.scroll', (_: any, e: any) => {
+    passedOffset = e.offset
+    return { value: {} }
+  })
   on('clock.every', () => ({ value: undefined }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/p' } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ entries, at: 1796000000 }), stderr: '' } }))
@@ -52,21 +56,37 @@ test('다른 스킬이나 명령은 패널을 열지 않는다', async ($, on) =
   expect(opened).toBe(0)
 })
 
-test('긴 대화면 스크롤바가 보이고 손잡이가 위치를 따라간다', async ($, on) => {
+test('긴 대화면 두 칸 스크롤바가 보이고 처음엔 맨 아래를 따라간다', async ($, on) => {
   await boot($, on)
-  const top = await $.ui.mount(pane(0, 10))
-  const thumbTop = await top.find({ type: 'Text', text: /┃/ })
-  expect(thumbTop?.text).toBe('┃')
-  await top.unmount()
+  const ui = await $.ui.mount(pane(0, 20))
+  expect((await ui.find({ type: 'Text', text: /██/ }))?.text).toBe('██')
+  expect((await ui.find({ type: 'Text', text: /↕/ }))?.text).toMatch(/\/ \d+줄/)
+  expect(await ui.find({ type: 'Text', text: /맨 아래로/ })).toBeUndefined()
+  await ui.unmount()
+})
 
-  const bottom = await $.ui.mount(pane(200, 10))
-  expect((await bottom.find({ type: 'Text', text: /│/ }))?.text).toBe('│')
-  await bottom.unmount()
+test('스크롤바 ▲▲를 누르면 메시지 창만 올라가고, 맨 아래로 버튼으로 돌아온다', async ($, on) => {
+  await boot($, on)
+  const ui = await $.ui.mount(pane(0, 20))
+  const before = (await ui.find({ type: 'Text', text: /↕/ }))?.text
+  await ui.press({ key: 'sb-up' })
+  const after = (await ui.find({ type: 'Text', text: /↕/ }))?.text
+  expect(after).not.toBe(before)
+  await ui.press({ key: 'to-end' })
+  expect((await ui.find({ type: 'Text', text: /↕/ }))?.text).toBe(before)
+  await ui.unmount()
+})
+
+test('입력창은 메시지 창 밖, 바닥에 있다', async ($, on) => {
+  await boot($, on)
+  const ui = await $.ui.mount(pane(0, 20))
+  expect(await ui.find({ type: 'Input' })).toBeDefined()
+  await ui.unmount()
 })
 
 test('짧은 대화면 스크롤바를 그리지 않는다', async ($, on) => {
   await boot($, on)
   const ui = await $.ui.mount(pane(0, 200))
-  expect(await ui.find({ type: 'Text', text: /┃/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /██/ })).toBeUndefined()
   await ui.unmount()
 })
