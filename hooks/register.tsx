@@ -56,6 +56,30 @@ function dw(text: string): number {
   return n
 }
 
+// 터미널마다 1칸·2칸으로 다르게 그리는 '애매한 폭' 문자를 폭이 확실한 문자로 바꾼다.
+// 말풍선 오른쪽 테두리를 직접 그리므로, 폭이 어긋나면 그 줄의 테두리가 밀린다
+const AMBIG: Record<string, string> = {
+  '·': '-', '•': '-', '∙': '-', '‧': '-', '…': '...', '—': '-', '–': '-', '―': '-', '‒': '-',
+  '‘': "'", '’': "'", '“': '"', '”': '"', '※': '*', '→': '->', '←': '<-', '↑': '^', '↓': 'v', '↔': '<->',
+  '⇒': '=>', '■': '#', '□': '[]', '▶': '>', '▷': '>', '◀': '<', '◁': '<', '●': '*', '○': 'o', '◆': '*', '◇': '*',
+  '★': '*', '☆': '*', '✓': 'v', '✔': 'v', '✗': 'x', '✘': 'x', '×': 'x', '°': 'o', '±': '+-', '´': "'", '¨': '"',
+  '│': '|', '─': '-', '┃': '|', '━': '-', '「': '[', '」': ']', '『': '[', '』': ']',
+}
+function narrow(text: string): string {
+  let out = ''
+  for (const ch of text || '') {
+    const c = ch.codePointAt(0) ?? 0
+    if (c >= 0x2460 && c <= 0x2473) out += `${c - 0x2460 + 1})`
+    else if (c >= 0x2474 && c <= 0x2487) out += `(${c - 0x2474 + 1})`
+    else if (c >= 0x2488 && c <= 0x249b) out += `${c - 0x2488 + 1}.`
+    else if (c >= 0x2776 && c <= 0x2793) out += `${((c - 0x2776) % 10) + 1})`
+    else if (c >= 0x24b6 && c <= 0x24e9) out += c <= 0x24cf ? String.fromCharCode(65 + c - 0x24b6) : String.fromCharCode(97 + c - 0x24d0)
+    else if (ch === '\ufe0f' || ch === '\u200d') continue
+    else out += AMBIG[ch] ?? ch
+  }
+  return out
+}
+
 // 글자 단위로 직접 줄바꿈한다. 렌더러의 줄바꿈에 맡기지 않아야 줄 수가 정확하다
 function wrap(text: string, width: number): string[] {
   const room = Math.max(2, width)
@@ -222,7 +246,7 @@ export const register: Register = on => {
     const left = (key: string, text: string, color?: string, dim?: boolean, bold?: boolean) =>
       row(key, <Box key={key} width={listCols}><Text color={color} dimColor={dim} bold={bold} wrap="truncate-end">{text}</Text></Box>)
     const bubble = (k: string, text: string, color: string, side: 'l' | 'r', fixed?: number) => {
-      const body = wrap(text, (fixed ?? maxBubble) - 4)
+      const body = wrap(narrow(text), (fixed ?? maxBubble) - 4)
       const inner = fixed ? fixed - 4 : Math.max(...body.map(dw), 2)
       const put = side === 'r' ? right : left
       put(`${k}t`, `╭${'─'.repeat(inner + 2)}╮`, color)
@@ -238,7 +262,7 @@ export const register: Register = on => {
         right(`${k}h`, `${who} ${clock(m.at)}`, undefined, true)
         bubble(k, m.text, 'cyan', 'r')
       } else if (m.kind === 'progress') {
-        wrap(`⋯ ${m.text}`, listCols).forEach((l, j) => left(`${k}p${j}`, l, undefined, true))
+        wrap(`... ${narrow(m.text)}`, listCols).forEach((l, j) => left(`${k}p${j}`, l, undefined, true))
       } else if (m.kind === 'card') {
         const open = isOpenCard(m)
         const label = CARD_LABEL[m.card_kind ?? ''] ?? '요청'
@@ -246,7 +270,7 @@ export const register: Register = on => {
         bubble(k, m.text || label, open ? 'yellow' : 'gray', 'l', maxBubble)
         if (open) {
           ;(m.options ?? []).forEach((o, j) =>
-            row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => send($, String(j + 1))}>{`  ${j + 1}. ${o}`.slice(0, listCols)}</Button></Box>))
+            row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => send($, String(j + 1))}>{`  ${j + 1}. ${narrow(o)}`.slice(0, listCols)}</Button></Box>))
           if (m.card_kind && m.card_kind !== 'choice') left(`${k}n`, '  피클 앱에서 처리하거나 아래 입력창에 답하세요.', undefined, true)
         } else left(`${k}s`, `  (${m.state})`, undefined, true)
       } else {
