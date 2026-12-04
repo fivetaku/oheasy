@@ -13,6 +13,8 @@ const feed = atom({ plugin: 'oheasy', key: 'feed' } as const, { entries: [], err
 
 const draft = atom({ plugin: 'oheasy', key: 'draft' } as const, '', { shape: 'draft-1' })
 
+const paneCols = atom({ plugin: 'oheasy', key: 'paneCols' } as const, 0, { shape: 'cols-1' })
+
 const active = atom({ plugin: 'oheasy', key: 'active' } as const, false, { shape: 'active-1' })
 
 // 메시지 창의 맨 윗줄. -1이면 맨 아래를 따라간다(새 메시지가 오면 같이 내려감)
@@ -181,7 +183,8 @@ let ticking = false
 async function activate($: any) {
   if (!(await read($, active))) await update($, active, () => true)
   // 오이지를 부를 때마다 패널을 보장한다(닫았으면 다시 연다)
-  void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클' })
+  const want = await read($, paneCols)
+  void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', ...(want > 0 ? { columns: want } : {}) })
   if (!ticking) {
     ticking = true
     $.clock.every(POLL_MS, () => refresh($))
@@ -191,12 +194,16 @@ async function activate($: any) {
 
 // 패널 폭 요청. 옆 패널은 엔진이 터미널의 45%까지만 허용하고, 사람이 드래그한 폭이 요청보다 우선한다
 async function resizePane($: any, columns: number) {
-  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', columns: Math.max(24, Math.round(columns)) })
+  const want = Math.max(24, Math.round(columns))
+  await update($, paneCols, () => want)
+  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', columns: want })
 }
 
 // 창 전체로 크게 보기. 패널 안 버튼을 누른 경우에만 엔진이 받아 준다. Esc로 원래 자리로 돌아간다
 async function fullPane($: any) {
-  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', placement: 'full', focus: true })
+  // 열 때마다 폭 요청이 새로 적용되므로, 정해 둔 폭을 같이 넘겨 Esc 뒤에도 유지한다
+  const want = await read($, paneCols)
+  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', placement: 'full', focus: true, ...(want > 0 ? { columns: want } : {}) })
 }
 
 async function submit($: any, text: string) {
