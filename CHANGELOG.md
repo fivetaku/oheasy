@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1 — 2026-12-04
+- **중복 입력줄 정리.** 패널 입력창과 프롬프트 위 🥒 채팅줄이 함께 떠서 같은 내용이 두 번 보이던 것을 고쳤다. 채팅줄은 기본으로 꺼 두고, 필요할 때 `/oheasy-chat`으로 켠다.
+
 ## 0.2.0 — 2026-12-04
 - **gptaku-plugins 합류.** 다른 gptaku 플러그인과 같은 구조로 맞췄다: `/oheasy` 커맨드, gptaku-core 라우팅(`routing.json`), 첫 실행 설정·업데이트 알림(`setup/`), README 5개 언어, CHANGELOG. 설치는 gptaku-plugins 마켓에서 `/plugin install oheasy`.
 - **인터뷰 후 전송.** 피클에게 보내기 전에 Claude가 요청에 빠진 조건(대상·언제·조건·금지선·보고 형식)을 맥락에서 채우고, 남은 것만 AskUserQuestion 한 번으로 묻는다. 이미 구체적인 요청은 묻지 않고 바로 보낸다.

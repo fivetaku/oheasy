@@ -15,7 +15,7 @@ const draft = atom({ plugin: 'oheasy', key: 'draft' } as const, '', { shape: 'dr
 
 const active = atom({ plugin: 'oheasy', key: 'active' } as const, false, { shape: 'active-1' })
 
-const chatOn = atom({ plugin: 'oheasy', key: 'chatOn' } as const, true, { shape: 'chat-1' })
+const chatOn = atom({ plugin: 'oheasy', key: 'chatOn' } as const, false, { shape: 'chat-2' })
 
 const CARD_LABEL: Record<string, string> = {
   choice: '선택 요청',

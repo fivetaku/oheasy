@@ -92,7 +92,7 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 | Interview, then send | Asks only about missing conditions as choices, then builds an instruction Pickle gets in one pass |
 | Pickle capability cards | What it can do, how to ask, what people must do, and its limits, in 17 cards |
 | Messenger panel | `/oheasy-pane` — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
-| Send from anywhere | Talk to Claude, use the panel input (`send ⏎`), or the 🥒 chat line above the prompt |
+| Send from anywhere | Talk to Claude, use the panel input (`send ⏎`), and the 🥒 chat line above the prompt only when turned on with `/oheasy-chat` |
 | Confirmation cards | Choices are asked and answered; payment, login, and verification codes go to you |
 | Login without a terminal | Kakao needs only browser clicks; phone-number accounts need only the number and code |
 

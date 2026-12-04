@@ -92,7 +92,7 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 | Entrevista y envío | Pregunta con opciones solo las condiciones que faltan y crea una instrucción que Pickle entiende a la primera |
 | Fichas de capacidades de Pickle | Qué puede hacer, cómo pedirlo, qué le toca a la persona y sus límites, en 17 fichas |
 | Panel de mensajería | `/oheasy-pane` — tus instrucciones y las respuestas de Pickle como burbujas, con barra de desplazamiento y desplazamiento automático |
-| Enviar desde cualquier sitio | Hablarle a Claude, el campo de entrada del panel (`send ⏎`) o la línea de chat 🥒 sobre el prompt |
+| Enviar desde cualquier sitio | Hablarle a Claude, el campo de entrada del panel (`send ⏎`) y la línea de chat 🥒 sobre el prompt solo si la activas con `/oheasy-chat` |
 | Gestión de tarjetas de confirmación | Las opciones se preguntan y se responden; pagos, inicios de sesión y códigos de verificación pasan a ti |
 | Inicio de sesión sin terminal | Con Kakao solo hay que hacer clic en el navegador; con cuentas por teléfono, solo el número y el código |
 
