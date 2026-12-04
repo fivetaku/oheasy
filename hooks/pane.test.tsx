@@ -56,20 +56,24 @@ test('다른 스킬이나 명령은 패널을 열지 않는다', async ($, on) =
   expect(opened).toBe(0)
 })
 
-test('긴 대화면 두 칸 스크롤바가 보이고 처음엔 맨 아래를 따라간다', async ($, on) => {
+test('긴 대화면 한 칸 스크롤바가 보이고 처음엔 맨 아래를 따라간다', async ($, on) => {
   await boot($, on)
   const ui = await $.ui.mount(pane(0, 20))
-  expect((await ui.find({ type: 'Text', text: /██/ }))?.text).toBe('██')
+  expect((await ui.find({ type: 'Text', text: /█/ }))?.text).toBe('█')
   expect((await ui.find({ type: 'Text', text: /↕/ }))?.text).toMatch(/\/ \d+줄/)
   expect(await ui.find({ type: 'Text', text: /맨 아래로/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('스크롤바 ▲▲를 누르면 메시지 창만 올라가고, 맨 아래로 버튼으로 돌아온다', async ($, on) => {
+test('스크롤바 ▲를 누르면 메시지 창만 올라가고, 맨 아래로 버튼으로 돌아온다', async ($, on) => {
   await boot($, on)
   const ui = await $.ui.mount(pane(0, 20))
   const before = (await ui.find({ type: 'Text', text: /↕/ }))?.text
+  const lastBefore = await ui.find({ type: 'Text', text: /메시지 11/ })
+  expect(lastBefore).toBeDefined()
   await ui.press({ key: 'sb-up' })
+  await ui.press({ key: 'sb-up' })
+  expect(await ui.find({ type: 'Text', text: /메시지 11/ })).toBeUndefined()
   const after = (await ui.find({ type: 'Text', text: /↕/ }))?.text
   expect(after).not.toBe(before)
   await ui.press({ key: 'to-end' })
@@ -87,6 +91,6 @@ test('입력창은 메시지 창 밖, 바닥에 있다', async ($, on) => {
 test('짧은 대화면 스크롤바를 그리지 않는다', async ($, on) => {
   await boot($, on)
   const ui = await $.ui.mount(pane(0, 200))
-  expect(await ui.find({ type: 'Text', text: /██/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /█/ })).toBeUndefined()
   await ui.unmount()
 })
