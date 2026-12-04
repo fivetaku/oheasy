@@ -8,7 +8,7 @@
 
 원장: ~/.oheasy/ledger.jsonl, 커서: ~/.oheasy/cursor.json. oheasy가 처음 받은 시점 이후 메시지만 담는다(전체 채팅 미러링 아님).
 """
-import fcntl, json, os, re, sys, time, uuid
+import fcntl, html, json, os, re, sys, time, uuid
 from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -81,7 +81,9 @@ def append(entries):
 
 
 def clean(text):
-    t = re.sub(r"<br\s*/?>", "\n", text or "")
+    t = html.unescape(text or "")
+    t = re.sub(r"[\ue000-\uf8ff]", "", t)  # 사설 영역 문자(애플 로고 등)는 화면에 안 보인다
+    t = re.sub(r"<br\s*/?>", "\n", t)
     t = re.sub(r"</?bubble>", "\n", t)
     return re.sub(r"\n{3,}", "\n\n", t).strip()
 
@@ -108,7 +110,22 @@ def normalize(m):
     return e
 
 
+POLL_LOCK = os.path.join(HOME, "poll.lock")
+
+
 def poll():
+    # 패널 폴링과 Claude의 wait가 동시에 받으면 같은 메시지가 두 번 쌓인다 — 받기·기록 구간 전체를 잠근다.
+    # session.lock(jwt 갱신)과는 다른 파일이어야 같은 프로세스 안에서 교착되지 않는다.
+    os.makedirs(HOME, exist_ok=True)
+    with open(POLL_LOCK, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            return _poll()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _poll():
     rid = room()
     c = read_json(CURSOR, {})
     if "seq" not in c:
@@ -122,7 +139,10 @@ def poll():
     recent = ledger(60)
     pending_sent = {e["text"]: e for e in recent if e.get("kind") == "sent" and e.get("seq") is None}
     new = []
+    seen = {e.get("seq") for e in ledger(400) if e.get("seq") is not None}
     for m in items:
+        if m.get("seq") is not None and m.get("seq") in seen:
+            continue  # 이미 기록한 메시지
         e = normalize(m)
         if e["kind"] == "sent" and e["text"] in pending_sent:
             continue  # oheasy가 보낸 명령의 에코 — 원장에 이미 있음
@@ -165,7 +185,22 @@ def send(text, source):
     return {"sent": st == 200, "status": st, "client_msg_id": cid}
 
 
-def wait(timeout=180, quiet=15):
+ANNOUNCE = re.compile(r"(할게|줄게|올게|볼게|드릴게|할게요|줄게요|올게요|볼게요|드릴게요|하겠습니다|드리겠습니다)\s*[!.~]*\s*$")
+
+
+def still_working(got):
+    """피클이 아직 일하는 중인지: 작업 위임 뒤 답이 없거나, '정리해 올게'처럼 예고만 한 짧은 답만 있으면 진행 중."""
+    if not got:
+        return True
+    last_prog = max((i for i, e in enumerate(got) if e.get("kind") == "progress"), default=-1)
+    after = [e for e in got[last_prog + 1:] if e.get("kind") in ("reply", "card")]
+    if last_prog >= 0 and not after:
+        return True
+    replies = [e for e in got if e.get("kind") == "reply"]
+    return bool(replies) and all(len(e.get("text", "")) < 120 and ANNOUNCE.search(e.get("text", "")) for e in replies)
+
+
+def wait(timeout=180, quiet=20):
     start = time.time()
     entries = ledger(400)
     last_sent = max((i for i, e in enumerate(entries) if e.get("kind") == "sent"), default=-1)
@@ -180,11 +215,13 @@ def wait(timeout=180, quiet=15):
         got = [e for e in cur[last_sent + 1 if last_sent >= 0 else base:] if e.get("kind") != "sent"]
         if any(e.get("kind") == "card" and e.get("state") in (None, "pending") for e in got):
             return {"status": "input_required", "replies": got}
-        if got and time.time() - last_change >= quiet:
+        if got and not still_working(got) and time.time() - last_change >= quiet:
             return {"status": "completed", "replies": got}
         time.sleep(3)
+    if got and still_working(got):
+        return {"status": "working", "replies": got,
+                "hint": "피클이 아직 하위 작업 중이다. 같은 명령을 다시 보내지 말고 나중에 `oheasy wait`로 이어 받는다. 패널에도 결과가 올라온다."}
     return {"status": "timeout", "replies": got}
-
 
 if __name__ == "__main__":
     a = sys.argv[1:]
