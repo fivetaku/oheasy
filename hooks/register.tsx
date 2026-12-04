@@ -189,6 +189,16 @@ async function activate($: any) {
   }
 }
 
+// 패널 폭 요청. 옆 패널은 엔진이 터미널의 45%까지만 허용하고, 사람이 드래그한 폭이 요청보다 우선한다
+async function resizePane($: any, columns: number) {
+  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', columns: Math.max(24, Math.round(columns)) })
+}
+
+// 창 전체로 크게 보기. 패널 안 버튼을 누른 경우에만 엔진이 받아 준다. Esc로 원래 자리로 돌아간다
+async function fullPane($: any) {
+  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', placement: 'full', focus: true })
+}
+
 async function submit($: any, text: string) {
   await update($, draft, () => '')
   await send($, text)
@@ -315,8 +325,14 @@ export const register: Register = on => {
           </Box>
         </Box>
         <Box key="pos" flexDirection="row" justifyContent="space-between">
-          <Text dimColor>{bar.length ? `↕ ${t + 1}–${Math.min(total, t + height)} / ${total}줄 · 휠·PgUp/PgDn·▲▼·막대 클릭` : ' '}</Text>
-          {!following && <Button key="to-end" plain onPress={() => scrollEnd($)}>↓ 맨 아래로</Button>}
+          <Text dimColor>{bar.length ? `↕ ${t + 1}–${Math.min(total, t + height)} / ${total}줄 · 휠·PgUp/PgDn` : ' '}</Text>
+          <Box key="size" flexDirection="row" gap={1}>
+            {!following && <Button key="to-end" plain onPress={() => scrollEnd($)}>↓ 맨 아래로</Button>}
+            {e.props.placement === 'dock' && <Button key="wider" plain onPress={() => resizePane($, width + 10)}>[넓게]</Button>}
+            {e.props.placement === 'dock' && <Button key="narrower" plain onPress={() => resizePane($, width - 10)}>[좁게]</Button>}
+            {e.props.placement !== 'full' && <Button key="full" plain onPress={() => fullPane($)}>[크게 보기]</Button>}
+            {e.props.placement === 'full' && <Text dimColor>Esc: 원래대로</Text>}
+          </Box>
         </Box>
         {f.error && <Text color="red">⚠ {f.error}</Text>}
         <Box key="composer" flexDirection="column" borderStyle="round" borderColor={f.busy ? 'gray' : 'cyan'} paddingX={1}>
