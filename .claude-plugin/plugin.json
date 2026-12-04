@@ -1,0 +1,10 @@
+{
+  "name": "oheasy",
+  "version": "0.1.0",
+  "description": "Claude Code에서 내 피클(Pickle)에게 일을 시키고, 보낸 명령과 피클 답변을 메신저처럼 옆 패널에 정리한다",
+  "author": { "name": "fivetaku" },
+  "license": "MIT",
+  "keywords": ["pickle", "피클", "agent", "mod", "pane"],
+  "skills": "./skills",
+  "types": "./types/index.d.ts"
+}
