@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const entries = Array.from({ length: 12 }, (_, i) => ({
   kind: i % 2 ? 'reply' : 'sent',
@@ -93,4 +93,37 @@ test('짧은 대화면 스크롤바를 그리지 않는다', async ($, on) => {
   const ui = await $.ui.mount(pane(0, 200))
   expect(await ui.find({ type: 'Text', text: /█/ })).toBeUndefined()
   await ui.unmount()
+})
+
+test('기다림이 끝난 뒤 도착한 피클 답은 폴링에서 Claude 턴을 한 번 연다', async ($, on) => {
+  const submits: string[] = []
+  let acks = 0
+  const clock = mock.clock(on)
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/p' } }))
+  on('prompt.submit', (_: any, e: any) => {
+    submits.push(e.text)
+    return { drop: '테스트: 프롬프트를 실제로 보내지 않는다' }
+  })
+  on('process.run', (_: any, e: any) => {
+    const argv: string[] = e.argv ?? []
+    if (argv.includes('ack-late')) {
+      acks++
+      return { value: { exitCode: 0, stdout: '{"acked": true}', stderr: '' } }
+    }
+    const late = acks ? [] : [{ kind: 'reply', role: 'assistant', text: '식당 5곳 정리했어', seq: 9 }]
+    return { value: { exitCode: 0, stdout: JSON.stringify({ entries: [], at: 1, waiting: false, late }), stderr: '' } }
+  })
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Skill', skill: 'oheasy:oheasy' })
+  expect(submits.length).toBe(0) // 도구 호출 중에는 열지 않는다
+  await clock.advance(4100)
+  await clock.advance(4100)
+  expect(acks).toBe(1)
+  expect(submits.length).toBe(1)
+  expect(submits[0]).toContain('식당 5곳 정리했어')
 })

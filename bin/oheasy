@@ -5,9 +5,10 @@
   oheasy login                          카카오 로그인(브라우저가 열림 → 로그인만 누르면 끝)
   oheasy login-phone <010번호>          문자 로그인 시작(카카오 가입 계정이면 안내)
   oheasy login-code <인증번호>          문자 로그인 마무리
-  oheasy ask "<명령>" [--wait 초]       보내고 답이 멈출 때까지 기다려 답들을 JSON으로
+  oheasy ask "<명령>" [--wait 초]       보내고 답을 기다려 JSON으로(기본 600초, 진행 중이면 최대 3600초까지 연장)
   oheasy send "<명령>" [--from 출처]    보내기만
-  oheasy wait [초]                      마지막 명령 이후 답을 기다림
+  oheasy wait [초]                      마지막 명령 이후 답을 기다림(진행 중이면 10분씩 자동 연장, 최대 60분)
+  oheasy ack-late                       늦은 답 알림을 처리했다고 표시(mod용)
   oheasy answer <번호|텍스트>           승인·선택 카드에 답(번호는 선택지 번호)
   oheasy view | poll                    원장 보기 / 새 메시지 받고 보기 (mod 패널용)
   oheasy logout                         세션 폐기
@@ -89,7 +90,7 @@ def main(a):
         return out({"logged_out": True})
     if cmd in ("send", "ask"):
         rest, src = flag(rest, "--from", "claude")
-        rest, wait_s = flag(rest, "--wait", "300")
+        rest, wait_s = flag(rest, "--wait", "600")
         text = " ".join(rest).strip()
         if not text:
             return out({"error": "보낼 내용이 없습니다"})
@@ -98,7 +99,7 @@ def main(a):
             r.update(C.wait(int(wait_s)))
         return out(r)
     if cmd == "wait":
-        return out(C.wait(int(rest[0]) if rest else 300))
+        return out(C.wait(int(rest[0]) if rest else 600))
     if cmd == "answer":
         if not rest:
             return out({"error": "번호나 답할 텍스트가 필요합니다"})
@@ -108,6 +109,9 @@ def main(a):
         return out(C.snapshot(r))
     if cmd == "view":
         return out(C.snapshot())
+    if cmd == "ack-late":
+        C.ack_late()
+        return out({"acked": True})
     print(__doc__)
 
 

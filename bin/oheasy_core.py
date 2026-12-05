@@ -170,7 +170,7 @@ def snapshot(extra=None):
     for e in out:
         if e.get("kind") == "card" and str(e.get("seq")) in cards:
             e["state"] = cards[str(e.get("seq"))]
-    return {"entries": out, "at": time.time(), **(extra or {})}
+    return {"entries": out, "at": time.time(), "waiting": is_waiting(), "late": late_replies(), **(extra or {})}
 
 
 def send(text, source):
@@ -200,28 +200,95 @@ def still_working(got):
     return bool(replies) and all(len(e.get("text", "")) < 120 and ANNOUNCE.search(e.get("text", "")) for e in replies)
 
 
-def wait(timeout=180, quiet=20):
+WAITING = os.path.join(HOME, "waiting.json")      # Claude 쪽 ask/wait가 기다리는 중이라는 표식
+PENDING_CMD = os.path.join(HOME, "pending_cmd.json")  # 기다림이 답 없이 끝난 명령(늦은 답 알림 대상)
+MAX_WAIT = 3600
+SLICE = 600
+
+
+def _alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def is_waiting():
+    w = read_json(WAITING, {})
+    return bool(w) and _alive(w.get("pid"))
+
+
+def wait(timeout=SLICE, quiet=20):
+    """마지막 명령 뒤 피클 답을 기다린다. 피클이 아직 일하는 중이면 SLICE 단위로 스스로 연장해 MAX_WAIT까지 기다린다."""
     start = time.time()
+    limit = max(1, int(timeout))
     entries = ledger(400)
     last_sent = max((i for i, e in enumerate(entries) if e.get("kind") == "sent"), default=-1)
     base = len(entries)
     last_change, seen = time.time(), base
     got = []
-    while time.time() - start < timeout:
-        poll()
-        cur = ledger(400)
-        if len(cur) != seen:
-            seen, last_change = len(cur), time.time()
-        got = [e for e in cur[last_sent + 1 if last_sent >= 0 else base:] if e.get("kind") != "sent"]
-        if any(e.get("kind") == "card" and e.get("state") in (None, "pending") for e in got):
-            return {"status": "input_required", "replies": got}
-        if got and not still_working(got) and time.time() - last_change >= quiet:
-            return {"status": "completed", "replies": got}
-        time.sleep(3)
-    if got and still_working(got):
-        return {"status": "working", "replies": got,
-                "hint": "피클이 아직 하위 작업 중이다. 같은 명령을 다시 보내지 말고 나중에 `oheasy wait`로 이어 받는다. 패널에도 결과가 올라온다."}
-    return {"status": "timeout", "replies": got}
+    last_tick = start
+    write_json(WAITING, {"pid": os.getpid(), "started": start})
+    try:
+        while True:
+            poll()
+            cur = ledger(400)
+            if len(cur) != seen:
+                seen, last_change = len(cur), time.time()
+            got = [e for e in cur[last_sent + 1 if last_sent >= 0 else base:] if e.get("kind") != "sent"]
+            if any(e.get("kind") == "card" and e.get("state") in (None, "pending") for e in got):
+                _clear(PENDING_CMD)
+                return {"status": "input_required", "replies": got}
+            working = not got or still_working(got)
+            if got and not working and time.time() - last_change >= quiet:
+                _clear(PENDING_CMD)
+                return {"status": "completed", "replies": got}
+            elapsed = time.time() - start
+            if elapsed >= limit:
+                if working and limit < MAX_WAIT:
+                    limit = min(MAX_WAIT, limit + SLICE)  # 아직 일하는 중 — 자동 연장
+                else:
+                    break
+            if time.time() - last_tick >= 60:
+                last_tick = time.time()
+                state = "작업 중" if working else "답 정리 대기"
+                print(f"oheasy: {int(elapsed // 60)}분 경과, 피클 {state} (최대 {limit // 60}분)", file=sys.stderr, flush=True)
+            time.sleep(3)
+    finally:
+        _clear(WAITING)
+    if got and not still_working(got):
+        _clear(PENDING_CMD)  # 완결된 답을 Claude에게 넘겼다 — 늦은 답 알림 대상 아님
+        return {"status": "completed", "replies": got}
+    # 답 없이 끝났다 — 이 명령을 늦은 답 알림 대상으로 남긴다(mod가 답이 오면 Claude 턴을 연다)
+    write_json(PENDING_CMD, {"after": base if last_sent < 0 else last_sent, "at": time.time(), "count": len(cur)})
+    hint = ("피클이 아직 작업 중이다. 같은 명령을 다시 보내지 말 것. 답이 오면 패널이 Claude 대화에 알려 이어서 정리하게 된다."
+            if got and still_working(got) else "답이 없다. 패널에서 이어 보거나 나중에 `oheasy wait`로 받는다.")
+    return {"status": "working" if got and still_working(got) else "timeout", "replies": got, "hint": hint}
+
+
+def _clear(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def late_replies():
+    """기다림이 끝난 명령 뒤에 들어온 피클 답. Claude가 기다리는 중이거나 피클이 아직 일하는 중이면 빈 목록."""
+    pend = read_json(PENDING_CMD, {})
+    if not pend or is_waiting():
+        return []
+    cur = ledger(400)
+    after = pend.get("after", len(cur))
+    got = [e for e in cur[after + 1:] if e.get("kind") in ("reply", "card", "progress")]
+    if not got or still_working(got):
+        return []
+    return [e for e in got if e.get("kind") in ("reply", "card")]
+
+
+def ack_late():
+    _clear(PENDING_CMD)
 
 if __name__ == "__main__":
     a = sys.argv[1:]
@@ -237,6 +304,6 @@ if __name__ == "__main__":
             i = a.index("--from"); src = a[i + 1]; a = a[:i] + a[i + 2:]
         print(json.dumps(send(" ".join(a[1:]), src), ensure_ascii=False))
     elif cmd == "wait":
-        print(json.dumps(wait(int(a[1]) if len(a) > 1 else 180), ensure_ascii=False))
+        print(json.dumps(wait(int(a[1]) if len(a) > 1 else SLICE), ensure_ascii=False))
     else:
         print(__doc__)
