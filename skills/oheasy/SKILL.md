@@ -7,11 +7,11 @@ description: Claude Code로 피클을 더욱 쉽게 - 오이지. 사용자가 �
 
 사용자는 "피클한테 이거 시켜" 한마디만 한다. Claude는 그 말에 빠진 조건을 인터뷰로 채워 피클이 한 번에 알아듣는 명령문을 만들고, 보낸 뒤 돌아온 답·진행·확인 요청을 정리한다. 주고받은 내용은 원장(`~/.oheasy/ledger.jsonl`)에 쌓이고 메신저 패널에 그대로 보인다. 패널은 오이지 스킬이나 `bin/oheasy`가 움직이면 mod가 알아서 연다.
 
-CLI: `"${CLAUDE_PLUGIN_ROOT}/bin/oheasy"` — 이하 `OHEASY`. 셸 변수에 담지 말고 전체 경로로 부른다. 출력은 한 줄 JSON.
+CLI: `"${CLAUDE_PLUGIN_ROOT}/bin/oheasy"` — 이하 `OHEASY`. 셸 변수에 담지 말고 전체 경로로 부른다. 출력은 한 줄 JSON. Windows에서는 스크립트를 바로 실행할 수 없으니 `python "${CLAUDE_PLUGIN_ROOT}/bin/oheasy" …`로 부른다(카카오 로그인 처리기는 사용자 레지스트리 HKCU에 등록되고 로그인 뒤 원래대로 돌린다).
 
 ## 1. 준비 (세션당 1회)
 
-1. `OHEASY status` — `logged_in:false`면 로그인.
+1. 무슨 요청이든 세션 첫 호출은 `OHEASY status`다. `logged_in:false`면 아래 2대로 로그인부터 하고, 끝나면 하려던 일을 이어서 한다. 다른 명령이 `error: not_logged_in`을 돌려줘도 같다.
 2. 로그인은 사용자에게 터미널을 시키지 않는다. Claude가 `OHEASY login`을 백그라운드로 실행하면 기본 브라우저에 카카오 로그인이 열린다. 사용자에게는 "브라우저에서 카카오 로그인을 누르고 'OheasyKakaoLogin 열기'를 허용해 주세요" 한 줄만 말한다. 문자로 가입한 계정이면 `OHEASY login-phone <번호>`(번호는 AskUserQuestion의 Other로 받는다) → 문자로 받은 인증번호를 물어 `OHEASY login-code <번호>`.
 3. 패널은 `OHEASY`를 실행하면 알아서 열린다. 사용자가 닫았으면 `OHEASY status`를 한 번 실행해 다시 연다.
 

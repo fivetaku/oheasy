@@ -8,7 +8,12 @@
 
 원장: ~/.oheasy/ledger.jsonl, 커서: ~/.oheasy/cursor.json. oheasy가 처음 받은 시점 이후 메시지만 담는다(전체 채팅 미러링 아님).
 """
-import fcntl, html, json, os, re, sys, time, uuid
+import html, json, os, re, sys, time, uuid
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,14 +26,34 @@ LOCK = os.path.join(HOME, "session.lock")
 
 
 @contextmanager
-def locked():
+def file_lock(path):
+    """프로세스 간 배타 잠금. macOS·리눅스는 flock, Windows는 msvcrt.locking."""
     os.makedirs(HOME, exist_ok=True)
-    with open(LOCK, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with open(path, "a+") as f:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        else:
+            f.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.2)
         try:
             yield
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            if fcntl:
+                fcntl.flock(f, fcntl.LOCK_UN)
+            else:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+@contextmanager
+def locked():
+    with file_lock(LOCK):
+        yield
 
 
 def jwt():
@@ -116,13 +141,8 @@ POLL_LOCK = os.path.join(HOME, "poll.lock")
 def poll():
     # 패널 폴링과 Claude의 wait가 동시에 받으면 같은 메시지가 두 번 쌓인다 — 받기·기록 구간 전체를 잠근다.
     # session.lock(jwt 갱신)과는 다른 파일이어야 같은 프로세스 안에서 교착되지 않는다.
-    os.makedirs(HOME, exist_ok=True)
-    with open(POLL_LOCK, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            return _poll()
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+    with file_lock(POLL_LOCK):
+        return _poll()
 
 
 def _poll():

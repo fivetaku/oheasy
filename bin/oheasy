@@ -38,6 +38,12 @@ def logged_in():
         return False
 
 
+LOGIN_NEXT = ("로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 "
+              "(기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고 OheasyKakaoLogin 열기를 허용해 주세요'만 말한다. "
+              "로그인되면 하려던 일을 이어서 한다.")
+NEEDS_LOGIN = ("send", "ask", "wait", "answer", "poll")
+
+
 def status():
     ok = logged_in()
     entries = C.ledger(400)
@@ -45,7 +51,7 @@ def status():
     open_cards = [e for e in C.snapshot()["entries"] if e.get("kind") == "card" and e.get("state") in (None, "pending")]
     out({"logged_in": ok, "room": cur.get("room"), "cursor_seq": cur.get("seq"), "ledger_entries": len(entries),
          "open_cards": len(open_cards), "home": P.HOME,
-         "next": None if ok else "oheasy login 을 실행하세요(브라우저에서 카카오 로그인)."})
+         "next": None if ok else LOGIN_NEXT})
 
 
 def login():
@@ -88,6 +94,8 @@ def main(a):
             if os.path.exists(f):
                 os.remove(f)
         return out({"logged_out": True})
+    if cmd in NEEDS_LOGIN and not logged_in():
+        return out({"logged_in": False, "error": "not_logged_in", "next": LOGIN_NEXT})
     if cmd in ("send", "ask"):
         rest, src = flag(rest, "--from", "claude")
         rest, wait_s = flag(rest, "--wait", "600")

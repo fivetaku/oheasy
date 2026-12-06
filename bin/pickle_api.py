@@ -14,7 +14,10 @@
   pickle_api.py send "텍스트"
 """
 import base64, getpass, hashlib, json, os, secrets, ssl, subprocess, sys, time, uuid, urllib.parse, urllib.request, urllib.error
-CTX = ssl.create_default_context(cafile='/etc/ssl/cert.pem')
+WINDOWS = sys.platform == 'win32'
+# python.org 맥 파이썬은 시스템 인증서를 못 읽어 cert.pem을 직접 지정한다. Windows·리눅스는 기본 저장소.
+CTX = (ssl.create_default_context(cafile='/etc/ssl/cert.pem') if os.path.exists('/etc/ssl/cert.pem')
+       else ssl.create_default_context())
 
 BASE = "https://character-api-prod.picklemem.com"
 HOME = os.path.expanduser("~/.oheasy")
@@ -163,8 +166,65 @@ def cmd_login():
             return
 
 
+WIN_KEY = rf"Software\Classes\kakao{KAKAO_KEY}"
+WIN_SCRIPT = os.path.join(HOME, "kakao_handler.pyw")
+
+
+def _win_pythonw():
+    exe = sys.executable
+    w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    return w if os.path.exists(w) else exe
+
+
+def _win_handler_cmd():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_KEY + r"\shell\open\command") as k:
+            return winreg.QueryValueEx(k, "")[0]
+    except OSError:
+        return None
+
+
+def _win_set_handler(cmd):
+    """kakao<키>:// 스킴을 HKCU에 등록한다(관리자 권한 불필요). cmd=None이면 키를 지운다."""
+    import winreg
+    if cmd is None:
+        for sub in (r"\shell\open\command", r"\shell\open", r"\shell", ""):
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, WIN_KEY + sub)
+            except OSError:
+                pass
+        return
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_KEY) as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:oheasy kakao login")
+        winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_KEY + r"\shell\open\command") as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+
+
+def _win_ours():
+    return f'"{_win_pythonw()}" "{WIN_SCRIPT}" "%1"'
+
+
+def open_url(url):
+    if WINDOWS:
+        os.startfile(url)
+    elif sys.platform == "darwin":
+        subprocess.run(["open", url])
+    else:
+        import webbrowser
+        webbrowser.open(url)
+
+
 def ensure_handler():
-    """kakao<키>://oauth 리다이렉트를 받아 파일로 넘기는 작은 앱(AppleScript)을 설치·등록한다."""
+    """kakao<키>://oauth 리다이렉트를 받아 파일로 넘기는 작은 처리기를 설치·등록한다.
+    macOS는 AppleScript 앱, Windows는 HKCU URL 프로토콜 + pythonw 스크립트."""
+    if WINDOWS:
+        os.makedirs(HOME, exist_ok=True)
+        with open(WIN_SCRIPT, "w", encoding="utf-8") as f:
+            f.write("import sys\n"
+                    f"open({REDIRECT!r}, 'w', encoding='utf-8').write(sys.argv[1] if len(sys.argv) > 1 else '')\n")
+        return
     if not os.path.isdir(HANDLER_APP):
         os.makedirs(os.path.dirname(HANDLER_APP), exist_ok=True)
         script = ('on open location u\n'
@@ -187,6 +247,10 @@ def ensure_handler():
 
 def scheme_handler(app_path=None):
     """kakao<키> 스킴을 여는 앱 경로를 돌려주고, app_path를 주면 그 앱으로 바꾼다(피클 앱이 이 스킴을 쓰므로 로그인 동안만)."""
+    if WINDOWS:  # Windows는 앱 경로 대신 레지스트리 명령 문자열을 다룬다
+        if app_path:
+            _win_set_handler(None if app_path == "__none__" else app_path)
+        return _win_handler_cmd()
     from AppKit import NSWorkspace
     from Foundation import NSURL, NSRunLoop, NSDate
     ws = NSWorkspace.sharedWorkspace()
@@ -209,7 +273,14 @@ def cmd_kakao_start():
         os.remove(REDIRECT)
     ensure_handler()
     prev = scheme_handler()
-    if prev and os.path.realpath(prev) != os.path.realpath(HANDLER_APP):
+    if WINDOWS:
+        ours = _win_ours()
+        if prev != ours:
+            scheme_handler(ours)
+            prev = prev or "__none__"
+        else:
+            prev = (json.load(open(PENDING)).get("prev_handler") if os.path.exists(PENDING) else None)
+    elif prev and os.path.realpath(prev) != os.path.realpath(HANDLER_APP):
         scheme_handler(HANDLER_APP)
     else:
         prev = (json.load(open(PENDING)).get("prev_handler") if os.path.exists(PENDING) else None)
@@ -219,14 +290,18 @@ def cmd_kakao_start():
         "code_challenge": challenge, "code_challenge_method": "S256", "ka": KAKAO_KA})
     print("카카오 로그인 주소:", url)
     if "--no-open" not in sys.argv:
-        subprocess.run(["open", url])
-    print("브라우저에서 로그인을 마치고 'OheasyKakaoLogin 열기'를 허용하면 kakao-finish가 이어받습니다.")
+        open_url(url)
+    print("브라우저에서 로그인을 마치고 '열기'(macOS는 OheasyKakaoLogin, Windows는 pythonw)를 허용하면 kakao-finish가 이어받습니다.")
 
 
 def restore_handler():
     try:
         prev = json.load(open(PENDING)).get("prev_handler")
     except (OSError, ValueError):
+        return
+    if WINDOWS:
+        if prev:
+            scheme_handler(prev)
         return
     if prev and os.path.exists(prev):
         for _ in range(5):  # 완료 콜백이 늦게 오는 경우가 있어 실제로 바뀌었는지 확인하며 재시도

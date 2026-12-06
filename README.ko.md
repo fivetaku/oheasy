@@ -130,7 +130,7 @@
 ## 요구사항
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI (mod 패널을 지원하는 빌드)
-- macOS, Python 3 (카카오 로그인에는 pyobjc)
+- macOS(Python 3, 카카오 로그인에는 pyobjc) 또는 Windows(PATH에 `python`으로 잡힌 Python 3)
 - 피클 계정 (카카오 또는 문자 가입)
 
 ---

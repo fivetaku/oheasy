@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 import type { Entry, Feed } from '../types'
 
 const PANE = 'oheasy'
-let CLI = ''
+let CLI: string[] | null = null
 const POLL_MS = 4000
 
 const feed = atom({ plugin: 'oheasy', key: 'feed' } as const, { entries: [], error: null, updatedAt: 0, busy: false } as Feed, {
@@ -144,10 +144,14 @@ async function scrollEnd($: any) {
   await update($, top, () => -1)
 }
 
-async function cli($: any): Promise<string> {
+async function cli($: any): Promise<string[]> {
   if (!CLI) {
     const env = await $.process.hookEnv()
-    CLI = `${env.CLAUDE_PLUGIN_ROOT}/bin/oheasy`
+    const path = `${env.CLAUDE_PLUGIN_ROOT}/bin/oheasy`
+    // Windows는 셔뱅 스크립트를 직접 실행하지 못하므로 python으로 돌린다
+    let platform: string | undefined
+    try { platform = (await $.session.info())?.platform } catch { platform = undefined }
+    CLI = platform === 'windows' ? ['python', path] : [path]
   }
   return CLI
 }
@@ -156,7 +160,7 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
   if (polling) return
   polling = true
   try {
-    const ran = await $.process.run([await cli($), cmd], { timeoutMs: 25000 })
+    const ran = await $.process.run([...(await cli($)), cmd], { timeoutMs: 25000 })
     if (ran.exitCode !== 0) {
       await update($, feed, f => ({ ...f, error: (ran.stderr || ran.stdout || 'poll failed').slice(-200) }))
       return
@@ -188,7 +192,7 @@ let notifying = false
 async function notifyLate($: any, late: Entry[]) {
   notifying = true
   try {
-    const ack = await $.process.run([await cli($), 'ack-late'], { timeoutMs: 15000 })
+    const ack = await $.process.run([...(await cli($)), 'ack-late'], { timeoutMs: 15000 })
     if (ack.exitCode !== 0) return
     const body = late
       .map(m => (m.kind === 'card' ? `[확인 요청] ${m.text}` : m.text))
@@ -246,7 +250,7 @@ async function send($: any, text: string) {
   if (!t) return
   await update($, feed, f => ({ ...f, busy: true }))
   try {
-    await $.process.run([await cli($), 'send', t, '--from', 'pane'], { timeoutMs: 25000 })
+    await $.process.run([...(await cli($)), 'send', t, '--from', 'pane'], { timeoutMs: 25000 })
   } finally {
     await update($, feed, f => ({ ...f, busy: false }))
     await refresh($, 'view')
@@ -259,7 +263,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const isOheasy =
       (e.tool === 'Skill' && String((e as any).skill ?? '').includes('oheasy')) ||
-      (e.tool === 'Bash' && String((e as any).command ?? '').includes('/bin/oheasy'))
+      (e.tool === 'Bash' && /[\\/]bin[\\/]oheasy/.test(String((e as any).command ?? '')))
     if (isOheasy) await activate($)
     return next(e)
   })
