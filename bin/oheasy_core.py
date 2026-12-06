@@ -93,7 +93,7 @@ def write_json(path, obj):
 
 def ledger(n=200):
     try:
-        lines = P.read_text(LEDGER).splitlines()[-n:]
+        lines = P.read_lines(LEDGER)[-n:]
     except OSError:
         return []
     return [json.loads(l) for l in lines if l.strip()]

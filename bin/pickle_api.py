@@ -34,6 +34,19 @@ def read_text(path):
         return raw.decode(locale.getpreferredencoding(False), errors="replace")
 
 
+def read_lines(path):
+    """줄마다 따로 디코드한다. cp949로 쓴 옛 원장 뒤에 UTF-8 새 줄이 붙은 섞인 파일도 줄별로 맞게 읽는다."""
+    import locale
+    fallback = locale.getpreferredencoding(False)
+    out = []
+    for raw in open(path, "rb").read().splitlines():
+        try:
+            out.append(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            out.append(raw.decode(fallback, errors="replace"))
+    return out
+
+
 def read_json_file(path):
     return json.loads(read_text(path))
 # python.org 맥 파이썬은 시스템 인증서를 못 읽어 cert.pem을 직접 지정한다. Windows·리눅스는 기본 저장소.
