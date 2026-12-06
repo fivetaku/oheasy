@@ -32,7 +32,7 @@ If both STAR_ASK and AUTOUPDATE_ASK appear, put both questions in ONE AskUserQue
 
 | Argument | Action |
 |----------|--------|
-| (none) | Run `status`. If logged out, log in (SKILL.md §1). Then ask what to hand to Pickle. |
+| (none) | Run `status` and act on what it shows, in this order: logged out → log in (SKILL.md §1), then re-run `status`; `open_cards > 0` → `view`, show the pending cards and handle them (SKILL.md §4); `pending_reply` true (a sent task ended without a reply) → run `wait 600` in the background and summarize when it returns; `waiting` true → another wait is already running, say so and don't start one. Nothing pending → ask what to hand to Pickle with AskUserQuestion, offering 3 likely tasks from `references/use-cases.md` (idea mode). |
 | `login` | Log in (SKILL.md §1) — never ask the user to run a terminal command. |
 | `status` | `bin/oheasy status`, then report login state and open approval cards in one line. |
 | `pane` | Run `bin/oheasy status` — calling the CLI opens the messenger pane by itself. |
