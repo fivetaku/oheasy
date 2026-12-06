@@ -15,6 +15,27 @@
 """
 import base64, getpass, hashlib, json, os, secrets, ssl, subprocess, sys, time, uuid, urllib.parse, urllib.request, urllib.error
 WINDOWS = sys.platform == 'win32'
+# 한국어 Windows의 기본 인코딩(cp949)으로 내보내면 UTF-8로 읽는 mod 패널에서 한글이 깨진다.
+# 표준 출력과 상태 파일을 모두 UTF-8로 고정한다.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+
+
+def read_text(path):
+    """UTF-8로 읽되, 0.3.9 이전 Windows에서 로케일 인코딩(cp949 등)으로 쓴 파일도 읽는다."""
+    raw = open(path, "rb").read()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        import locale
+        return raw.decode(locale.getpreferredencoding(False), errors="replace")
+
+
+def read_json_file(path):
+    return json.loads(read_text(path))
 # python.org 맥 파이썬은 시스템 인증서를 못 읽어 cert.pem을 직접 지정한다. Windows·리눅스는 기본 저장소.
 CTX = (ssl.create_default_context(cafile='/etc/ssl/cert.pem') if os.path.exists('/etc/ssl/cert.pem')
        else ssl.create_default_context())
@@ -40,7 +61,7 @@ LAUNCH = str(uuid.uuid4())
 
 def log(event, **kw):
     os.makedirs(HOME, exist_ok=True)
-    with open(LOG, "a") as f:
+    with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.strftime("%FT%T"), "event": event, **kw}, ensure_ascii=False) + "\n")
 
 
@@ -88,13 +109,13 @@ def call(method, path, body=None, auth=None, extra=None):
 
 
 def load():
-    return json.load(open(SESS))
+    return read_json_file(SESS)
 
 
 def save(s):
     os.makedirs(HOME, exist_ok=True)
     tmp = SESS + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(s, f)
     os.replace(tmp, SESS)
 
@@ -118,7 +139,7 @@ def jwt():
 def write_private(path, obj):
     os.makedirs(HOME, exist_ok=True)
     tmp = path + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(obj, f)
     os.replace(tmp, path)
 
@@ -148,7 +169,7 @@ def phone_start(phone):
 
 
 def phone_finish(code):
-    p = json.load(open(PENDING))
+    p = read_json_file(PENDING)
     st, d2 = call("POST", "/api/login-sessions", {"kind": "phone_code", "pending_id": p["pending_id"], "code": code.strip()})
     if st == 200 and d2.get("status") == "issued":
         issued(d2)
@@ -279,11 +300,11 @@ def cmd_kakao_start():
             scheme_handler(ours)
             prev = prev or "__none__"
         else:
-            prev = (json.load(open(PENDING)).get("prev_handler") if os.path.exists(PENDING) else None)
+            prev = (read_json_file(PENDING).get("prev_handler") if os.path.exists(PENDING) else None)
     elif prev and os.path.realpath(prev) != os.path.realpath(HANDLER_APP):
         scheme_handler(HANDLER_APP)
     else:
-        prev = (json.load(open(PENDING)).get("prev_handler") if os.path.exists(PENDING) else None)
+        prev = (read_json_file(PENDING).get("prev_handler") if os.path.exists(PENDING) else None)
     write_private(PENDING, {"kind": "kakao", "verifier": verifier, "t": time.time(), "prev_handler": prev})
     url = "https://kauth.kakao.com/oauth/authorize?" + urllib.parse.urlencode({
         "response_type": "code", "client_id": KAKAO_KEY, "redirect_uri": KAKAO_REDIRECT,
@@ -296,7 +317,7 @@ def cmd_kakao_start():
 
 def restore_handler():
     try:
-        prev = json.load(open(PENDING)).get("prev_handler")
+        prev = read_json_file(PENDING).get("prev_handler")
     except (OSError, ValueError):
         return
     if WINDOWS:
@@ -328,7 +349,7 @@ def _kakao_finish(arg, wait):
             time.sleep(1)
         if not os.path.exists(REDIRECT):
             sys.exit("리다이렉트를 받지 못했습니다(시간 초과). 브라우저 주소를 인자로 넘겨도 됩니다.")
-        arg = open(REDIRECT).read().strip()
+        arg = read_text(REDIRECT).strip()
         os.remove(REDIRECT)
     if "://" in arg:
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(arg).query)
@@ -337,7 +358,7 @@ def _kakao_finish(arg, wait):
         code = q.get("code", [""])[0]
     else:
         code = arg.strip()
-    p = json.load(open(PENDING))
+    p = read_json_file(PENDING)
     body = urllib.parse.urlencode({"grant_type": "authorization_code", "client_id": KAKAO_KEY,
                                    "redirect_uri": KAKAO_REDIRECT, "code": code,
                                    "code_verifier": p["verifier"], "ios_bundle_id": "com.pickle.client"}).encode()

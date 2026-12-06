@@ -29,7 +29,7 @@ LOCK = os.path.join(HOME, "session.lock")
 def file_lock(path):
     """프로세스 간 배타 잠금. macOS·리눅스는 flock, Windows는 msvcrt.locking."""
     os.makedirs(HOME, exist_ok=True)
-    with open(path, "a+") as f:
+    with open(path, "a+", encoding="utf-8") as f:
         if fcntl:
             fcntl.flock(f, fcntl.LOCK_EX)
         else:
@@ -79,28 +79,28 @@ def room():
 
 def read_json(path, default):
     try:
-        return json.load(open(path))
+        return P.read_json_file(path)
     except (OSError, ValueError):
         return default
 
 
 def write_json(path, obj):
     tmp = path + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False)
     os.replace(tmp, path)
 
 
 def ledger(n=200):
     try:
-        lines = open(LEDGER).read().splitlines()[-n:]
+        lines = P.read_text(LEDGER).splitlines()[-n:]
     except OSError:
         return []
     return [json.loads(l) for l in lines if l.strip()]
 
 
 def append(entries):
-    with open(os.open(LEDGER, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as f:
+    with open(os.open(LEDGER, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as f:
         for e in entries:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
 
