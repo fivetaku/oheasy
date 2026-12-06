@@ -72,8 +72,24 @@ PROFILE = {  # openpickle IOS_PROFILE (MIT). 빌드는 resolver 값으로 덮어
 LAUNCH = str(uuid.uuid4())
 
 
+LOG_MAX = 1_000_000  # 넘으면 끝부분 일부만 .1로 남기고 새로 시작한다
+
+
 def log(event, **kw):
+    # 패널이 2~4초마다 폴링한다 — 성공한 GET까지 남기면 하루에 수십 MB가 쌓인다(0.3.10까지 실측 20MB).
+    if event == "http" and kw.get("method") == "GET" and (kw.get("status") or 0) < 400:
+        return
     os.makedirs(HOME, exist_ok=True)
+    try:
+        if os.path.getsize(LOG) > LOG_MAX:
+            with open(LOG, "rb") as src:
+                src.seek(-LOG_MAX // 4, os.SEEK_END)
+                tail = src.read()
+            with open(LOG + ".1", "wb") as dst:
+                dst.write(tail[tail.find(b"\n") + 1:])
+            os.remove(LOG)
+    except OSError:
+        pass
     with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.strftime("%FT%T"), "event": event, **kw}, ensure_ascii=False) + "\n")
 
