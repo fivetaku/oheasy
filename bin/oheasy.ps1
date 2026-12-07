@@ -33,7 +33,7 @@ function Get-Cmd {
   }
   return @()
 }
-$Cmd = Get-Cmd
+$Cmd = @(Get-Cmd)
 if ($args.Count -ge 1 -and $args[0] -eq 'resolve') { ConvertTo-Json -Compress @($Cmd); exit 0 }
 if ($Cmd.Count -eq 0) { Write-Output '{"error":"no_runtime","next":"oheasy 실행 파일을 받지 못했고 Python 3도 없다."}'; exit 1 }
 $Exe = $Cmd[0]; $Rest = @($Cmd | Select-Object -Skip 1) + @($args)
