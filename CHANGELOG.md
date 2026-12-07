@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2 — 2026-12-07
+- **의존성 점검.** cargo-audit·osv-scanner로 확인한 결과 알려진 취약점 0건. 경고 하나(로그 시각에만 쓰던 `chrono`의 관리 중단, RUSTSEC-2026-0543)를 없애려고 `chrono`를 빼고 UTC 시각을 직접 만든다(로그 `t`가 UTC `…Z` 형식으로 바뀜). CI에 `cargo audit -D warnings`를 넣어 취약점·관리 중단 경고가 생기면 릴리즈가 막히게 했다.
+
 ## 0.4.1 — 2026-12-07
 - Windows PowerShell 실행기(`bin/oheasy.ps1`)로 명령을 바로 넘기면 실행 파일 경로 첫 글자만 실행하던 문제(배열 풀림). 패널이 쓰는 `resolve` 경로는 원래 정상이었다. ys-l-1419(Windows 11)에서 받기·체크섬·실행 확인.
 

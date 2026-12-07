@@ -10,6 +10,14 @@ on:
 permissions:
   contents: write
 jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@cargo-audit
+      - name: cargo audit (알려진 취약점·관리 중단 경고가 있으면 실패)
+        working-directory: rust
+        run: cargo audit -D warnings
   build:
     strategy:
       fail-fast: false
@@ -52,7 +60,7 @@ jobs:
           path: dist/*
   release:
     if: github.event_name == 'release'
-    needs: build
+    needs: [audit, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
