@@ -147,11 +147,19 @@ async function scrollEnd($: any) {
 async function cli($: any): Promise<string[]> {
   if (!CLI) {
     const env = await $.process.hookEnv()
-    const path = `${env.CLAUDE_PLUGIN_ROOT}/bin/oheasy`
-    // Windows는 셔뱅 스크립트를 직접 실행하지 못하므로 python으로 돌린다
+    const root = `${env.CLAUDE_PLUGIN_ROOT}`
     let platform: string | undefined
     try { platform = (await $.session.info())?.platform } catch { platform = undefined }
-    CLI = platform === 'windows' ? ['python', path] : [path]
+    if (platform === 'windows') {
+      // Windows는 셸 스크립트를 직접 못 돌린다 — PowerShell 실행기에게 실행할 명령(Rust exe 또는 파이썬)을 받아 둔다
+      const ps1 = `${root}/bin/oheasy.ps1`
+      const ran = await $.process.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, 'resolve'], { timeoutMs: 90000 })
+      let cmd: string[] = []
+      try { const v = JSON.parse(String(ran.stdout || '[]').trim()); cmd = Array.isArray(v) ? v : [v] } catch { cmd = [] }
+      CLI = cmd.length ? cmd : ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1]
+    } else {
+      CLI = [`${root}/bin/oheasy`]
+    }
   }
   return CLI
 }

@@ -7,7 +7,7 @@ description: Claude Code로 피클을 더욱 쉽게 - 오이지. 사용자가 �
 
 사용자는 "피클한테 이거 시켜" 한마디만 한다. Claude는 그 말에 빠진 조건을 인터뷰로 채워 피클이 한 번에 알아듣는 명령문을 만들고, 보낸 뒤 돌아온 답·진행·확인 요청을 정리한다. 주고받은 내용은 원장(`~/.oheasy/ledger.jsonl`)에 쌓이고 메신저 패널에 그대로 보인다. 패널은 오이지 스킬이나 `bin/oheasy`가 움직이면 mod가 알아서 연다.
 
-CLI: `"${CLAUDE_PLUGIN_ROOT}/bin/oheasy"` — 이하 `OHEASY`. 셸 변수에 담지 말고 전체 경로로 부른다. 출력은 한 줄 JSON. Windows에서는 스크립트를 바로 실행할 수 없으니 `python "${CLAUDE_PLUGIN_ROOT}/bin/oheasy" …`로 부른다(카카오 로그인 처리기는 사용자 레지스트리 HKCU에 등록되고 로그인 뒤 원래대로 돌린다).
+CLI: `"${CLAUDE_PLUGIN_ROOT}/bin/oheasy"` — 이하 `OHEASY`. 셸 변수에 담지 말고 전체 경로로 부른다. 출력은 한 줄 JSON. 실행기가 플랫폼에 맞는 Rust 실행 파일을 처음 한 번 받아 쓰고, 받을 수 없으면 파이썬판으로 대체한다. Windows의 Bash(Git Bash)에서도 같은 경로로 부르고, PowerShell에서는 `& "$env:CLAUDE_PLUGIN_ROOT\bin\oheasy.ps1" …`로 부른다. 카카오 로그인 처리기는 macOS는 작은 앱, Windows는 사용자 레지스트리(HKCU)에 이 실행 파일을 등록했다가 로그인 뒤 원래대로 돌린다.
 
 ## 1. 준비 (세션당 1회)
 
