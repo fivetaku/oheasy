@@ -130,7 +130,7 @@ Pickle 没有公开 API，所以 oheasy 直接调用 Pickle 应用使用的服�
 ## 系统要求
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI（支持 mod 面板的版本）
-- macOS（Python 3，Kakao 登录需要 pyobjc）或 Windows（PATH 中可用 `python` 的 Python 3）
+- macOS、Windows 或 Linux。无需 Python：首次使用时下载一个小型可执行文件（无法下载时回退到 Python 3）。
 - Pickle 账号（Kakao 或手机号注册）
 
 ---

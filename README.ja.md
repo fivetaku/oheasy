@@ -130,7 +130,7 @@ Pickle には公開 API がないため、oheasy は Pickle アプリが使っ�
 ## 動作要件
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI(mod パネルに対応したビルド)
-- macOS(Python 3、Kakao ログインには pyobjc)または Windows(PATH に `python` として Python 3)
+- macOS・Windows・Linux。Python は不要です(初回に小さな実行ファイルを取得し、取得できない場合は Python 3 で動作します)。
 - Pickle アカウント(Kakao または SMS で登録)
 
 ---

@@ -130,7 +130,7 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 ## Requirements
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI (a build that supports mod panels)
-- macOS (Python 3, pyobjc for Kakao login) or Windows (Python 3 on PATH as `python`)
+- macOS, Windows, or Linux. No Python needed: the plugin downloads a small native binary on first use (falls back to Python 3 if it cannot).
 - A Pickle account (Kakao or phone-number signup)
 
 ---
