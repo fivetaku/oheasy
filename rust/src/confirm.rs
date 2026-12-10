@@ -67,10 +67,20 @@ pub fn level(bot: &str) -> Level {
     default_level(bot)
 }
 
+/// 실제로 적용할 등급: 뮤즈 서버 키가 방금 바뀌었으면(10분) spend를 send로 낮춘다.
+pub fn effective_level(bot: &str) -> Level {
+    let l = level(bot);
+    if bot == "muse" && l == Level::Spend && crate::muse_cli::recently_rotated() {
+        Level::Send
+    } else {
+        l
+    }
+}
+
 /// 이 카드에 답하려면 확인 토큰이 필요한가.
 pub fn gated(bot: &str, card: &Value) -> bool {
     let kind = card.get("card_kind").and_then(Value::as_str).unwrap_or("");
-    kind != "choice" && level(bot) < Level::Spend
+    kind != "choice" && effective_level(bot) < Level::Spend
 }
 
 pub fn card_id(card: &Value) -> String {

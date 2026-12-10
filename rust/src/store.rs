@@ -133,18 +133,109 @@ pub fn restrict_windows_acl(p: &std::path::Path) {
 }
 
 // ── macOS 키체인 ───────────────────────────────────────────────
+// 애플이 서명한 /usr/bin/security를 거쳐 읽고 쓴다. 키체인 접근 권한은 항목을 만든 프로그램의 서명에 묶이는데,
+// 정식 서명이 없는 oheasy는 업데이트마다 서명이 바뀌어 항목마다 허용 창이 뜨고, 창이 가려지면 CLI가 멈춘다(2026-12-11 실측).
+// security 도구는 서명이 바뀌지 않으므로 처음 한 번 '항상 허용'이면 업데이트 뒤에도 다시 묻지 않는다.
+// 값은 base64로 바꿔 표준 입력(security -i)으로 넘긴다 — 명령줄 인자(ps에 보임)에 싣지 않는다.
 
 #[cfg(target_os = "macos")]
+pub(crate) fn security_run(args_stdin: Option<&str>, args: &[&str], secs: u64) -> Option<(i32, String)> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("/usr/bin/security");
+    cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.stdin(if args_stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+    let mut child = cmd.spawn().ok()?;
+    if let Some(input) = args_stdin {
+        let mut si = child.stdin.take()?;
+        let _ = si.write_all(input.as_bytes());
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let mut out = String::new();
+                if let Some(mut o) = child.stdout.take() {
+                    let _ = o.read_to_string(&mut out);
+                }
+                return Some((st.code().unwrap_or(-1), out));
+            }
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                eprintln!("oheasy: 키체인 응답이 없습니다. 화면에 키체인 허용 창이 떠 있으면 '항상 허용'을 눌러 주세요.");
+                return None;
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn b64(s: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(s.as_bytes())
+}
+
+#[cfg(target_os = "macos")]
+const MAC_CHUNK: usize = 3000; // security -i 한 줄 한도(약 4,096바이트) 아래로 나눈다(2026-12-11 실측)
+
+#[cfg(target_os = "macos")]
+fn mac_put(acct: &str, data: &str) -> Result<(), String> {
+    let line = format!("add-generic-password -U -s {SERVICE} -a {acct} -w {data}\n");
+    match security_run(Some(&line), &["-i"], 60) {
+        Some((0, _)) => Ok(()),
+        Some((c, _)) => Err(format!("security add {c}")),
+        None => Err("security 응답 없음".into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn mac_get(acct: &str) -> Option<String> {
+    let (code, out) = security_run(None, &["find-generic-password", "-s", SERVICE, "-a", acct, "-w"], 60)?;
+    (code == 0).then(|| out.trim().to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn mac_del(acct: &str) -> bool {
+    matches!(security_run(None, &["delete-generic-password", "-s", SERVICE, "-a", acct], 30), Some((0, _)))
+}
+
+/// 값은 base64로 바꿔 조각(`키#1..n`)으로, 조각 수는 머리 항목(`키`)에 둔다.
+#[cfg(target_os = "macos")]
 fn os_set(key: &str, value: &str) -> Result<(), String> {
-    security_framework::passwords::set_generic_password(SERVICE, key, value.as_bytes()).map_err(|e| e.to_string())
+    if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("키 이름 형식".into());
+    }
+    let enc = b64(value);
+    let parts: Vec<&str> = if enc.is_empty() { vec![""] } else { enc.as_bytes().chunks(MAC_CHUNK).map(|c| std::str::from_utf8(c).unwrap_or("")).collect() };
+    for (i, p) in parts.iter().enumerate() {
+        mac_put(&format!("{key}.{}", i + 1), p)?;
+    }
+    mac_put(key, &format!("n{}", parts.len()))?;
+    let mut extra = parts.len() + 1;
+    while extra < 64 && mac_del(&format!("{key}.{extra}")) {
+        extra += 1;
+    }
+    Ok(())
 }
 #[cfg(target_os = "macos")]
 fn os_get(key: &str) -> Option<String> {
-    security_framework::passwords::get_generic_password(SERVICE, key).ok().and_then(|b| String::from_utf8(b).ok())
+    use base64::Engine;
+    let head = mac_get(key)?;
+    let n: usize = head.strip_prefix('n')?.parse().ok()?;
+    let mut all = String::new();
+    for i in 1..=n {
+        all.push_str(&mac_get(&format!("{key}.{i}"))?);
+    }
+    base64::engine::general_purpose::STANDARD.decode(all).ok().and_then(|b| String::from_utf8(b).ok())
 }
 #[cfg(target_os = "macos")]
 fn os_del(key: &str) {
-    let _ = security_framework::passwords::delete_generic_password(SERVICE, key);
+    mac_del(key);
+    let mut i = 1;
+    while i < 64 && mac_del(&format!("{key}.{i}")) {
+        i += 1;
+    }
 }
 
 // ── Windows 자격 증명 관리자 (한 항목 2,560바이트 한도 → 조각으로 나눠 저장) ──
@@ -269,3 +360,19 @@ fn os_get(_key: &str) -> Option<String> {
 }
 #[cfg(not(any(target_os = "macos", windows)))]
 fn os_del(_key: &str) {}
+
+#[cfg(all(test, target_os = "macos"))]
+mod keychain_tests {
+    // 실제 로그인 키체인을 쓰므로 기본 실행에서 뺀다: cargo test --release keychain_live -- --ignored
+    #[test]
+    #[ignore]
+    fn keychain_live_roundtrip() {
+        let k = format!("probe-{}", std::process::id());
+        let v = format!("{{\"a\":\"한글 값\",\"big\":\"{}\"}}", "x".repeat(9000));
+        let v = v.as_str();
+        super::os_set(&k, v).expect("set");
+        assert_eq!(super::os_get(&k).as_deref(), Some(v));
+        super::os_del(&k);
+        assert_eq!(super::os_get(&k), None);
+    }
+}

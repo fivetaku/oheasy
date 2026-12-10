@@ -115,7 +115,9 @@ fn from_chromium(domain: &str, required: &str) -> Vec<Found> {
             if !mine.iter().any(|r| r.1 == required) {
                 continue;
             }
-            let Ok(pw) = security_framework::passwords::get_generic_password(svc, acct) else { continue };
+            // 브라우저 Safe Storage 암호도 security 도구로 읽는다(허용 창은 처음 한 번, '항상 허용'이면 업데이트 뒤에도 유지)
+            let Some((0, pw)) = crate::store::security_run(None, &["find-generic-password", "-s", svc, "-a", acct, "-w"], 120) else { continue };
+            let pw = pw.trim_end_matches('\n').as_bytes().to_vec();
             let mut pairs = Vec::new();
             let mut expires = 0;
             for (_, n, enc, exp) in mine {

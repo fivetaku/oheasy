@@ -33,6 +33,8 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
   oheasy view | poll                    원장 보기(모든 봇 합침) / 새 메시지 받고 보기 (mod 패널용)
   --to <pickle|muse>                    어느 봇과 주고받을지(기본 pickle). 모든 명령에 붙일 수 있다
   oheasy logout                         세션 폐기
+  oheasy login --to muse [--cookie-stdin] 뮤즈 로그인(맥: 브라우저 쿠키, 윈도우: 로그인 창, 안 되면 Cookie 줄 붙여넣기)
+  oheasy status --to muse [--deep]      뮤즈 로그인 상태(--deep: 인증·연결·서버 키·healthz까지 확인)
   oheasy version                        버전
 
 모든 출력은 한 줄 JSON. 상태 파일: ~/.oheasy/ (session.json·ledger.jsonl·cursor.json, 0600).";
@@ -61,6 +63,9 @@ fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
 }
 
 fn status() {
+    if core::bot() == "muse" {
+        return out(muse_cli::status(std::env::args().any(|a| a == "--deep")));
+    }
     let ok = logged_in();
     let entries = core::ledger(400);
     let cur = core::read_json(&core::cursor_path());
@@ -83,6 +88,14 @@ fn status() {
 }
 
 fn login() {
+    if core::bot() == "muse" {
+        let paste = std::env::args().any(|a| a == "--cookie-stdin").then(|| {
+            let mut b = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut b);
+            b
+        });
+        return out(muse_cli::login(paste));
+    }
     if logged_in() {
         return out(json!({"logged_in": true, "already": true}));
     }
@@ -135,6 +148,10 @@ fn main() {
             // Windows URL 프로토콜 처리기 진입점: 브라우저가 kakao<키>://oauth?... 를 넘겨준다
             let _ = handler::callback(args.first().map(String::as_str).unwrap_or(""));
         }
+        "logout" if core::bot() == "muse" => {
+            muse_cli::logout();
+            out(json!({"logged_out": true, "bot": "muse"}));
+        }
         "logout" => {
             api::revoke();
             api::forget();
@@ -177,10 +194,14 @@ fn main() {
                     std::process::exit(3);
                 }
             }
+            if let Some(c) = card.as_ref().filter(|c| bot == "muse" && c.get("card_kind").and_then(Value::as_str) == Some("approval")) {
+                return out(muse_cli::decide(c, &text));
+            }
             let otp = card.as_ref().map_or(false, |c| matches!(c.get("card_kind").and_then(Value::as_str), Some("otp" | "login" | "code")));
             let masked = format!("otp_answer(len={})", text.chars().count());
             out(core::send_as(&text, "claude", otp.then_some(masked.as_str())))
         }
+        "muse-pin-probe" if core::bot() == "muse" => out(muse_cli::pin_probe(args.first().and_then(|a| a.parse().ok()).unwrap_or(5))),
         "answer-check" => {
             // 패널 훅용: 지금 열린 카드에 답하려면 확인이 필요한가
             let card = core::open_card();

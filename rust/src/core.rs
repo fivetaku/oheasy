@@ -368,7 +368,7 @@ pub fn snapshot(extra: Option<Value>) -> Value {
     let mut out = ledger(120);
     for e in out.iter_mut() {
         if s(e, "kind") == "card" {
-            let key = e.get("seq").map(num_str).unwrap_or_default();
+            let key = num_str(&entry_id(e)); // 피클은 seq, 뮤즈 승인 카드는 approval id
             if let Some(st) = cards.get(&key) {
                 e["state"] = st.clone();
             }

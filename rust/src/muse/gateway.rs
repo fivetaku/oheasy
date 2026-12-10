@@ -452,6 +452,12 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
+    /// 환경 변수(OHEASY_MUSE_GW·OHEASY_HOME·OHEASY_STORE)를 바꾸는 시험은 이 잠금 안에서만 돈다(프로세스 전역이라).
+    pub static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    /// 시험이 정하는 응답: (verb, path, body) → (status, body)
+    pub type Handler = Arc<dyn Fn(&str, &str, &[u8]) -> (i32, Vec<u8>) + Send + Sync>;
+
     /// 가짜 게이트웨이(평문 ws, Noise XX 응답자, 정적키 고정). 받은 쿼리를 기록한다.
     /// `fail_first`만큼 업그레이드를 502로 거절한다.
     pub struct FakeGw {
@@ -461,6 +467,11 @@ pub(crate) mod tests {
     }
 
     pub fn fake_gateway(fail_first: usize) -> FakeGw {
+        fake_gateway_with(fail_first, None)
+    }
+
+    /// 응답을 시험이 정하는 가짜 게이트웨이(handler가 None이면 요청을 되돌려 주는 기본 동작).
+    pub fn fake_gateway_with(fail_first: usize, handler: Option<Handler>) -> FakeGw {
         let params: snow::params::NoiseParams = crate::muse::noise::PATTERN.parse().unwrap();
         let kp = snow::Builder::new(params).generate_keypair().unwrap();
         let public: [u8; 32] = kp.public.as_slice().try_into().unwrap();
@@ -476,13 +487,14 @@ pub(crate) mod tests {
                 let private = private.clone();
                 let q2 = q2.clone();
                 let fails = fails.clone();
-                std::thread::spawn(move || serve(s, &private, &q2, &fails));
+                let h = handler.clone();
+                std::thread::spawn(move || serve(s, &private, &q2, &fails, h));
             }
         });
         FakeGw { base, public, queries }
     }
 
-    fn serve(s: TcpStream, private: &[u8], queries: &Mutex<Vec<String>>, fails: &AtomicUsize) {
+    fn serve(s: TcpStream, private: &[u8], queries: &Mutex<Vec<String>>, fails: &AtomicUsize, handler: Option<Handler>) {
         let cb = |req: &tungstenite::handshake::server::Request, resp| {
             queries.lock().unwrap().push(req.uri().to_string());
             if fails.load(Ordering::SeqCst) > 0 {
@@ -533,6 +545,15 @@ pub(crate) mod tests {
                 continue;
             };
             let sid = sf.stream_id;
+            if let Some(h) = &handler {
+                let (st, body) = h(&req.verb, &req.path, &req.body);
+                let resp = ServiceFrame {
+                    stream_id: sid,
+                    kind: Some(FrameKind::Response(ApplicationResponse { status: st, headers: vec![], body, end_body: true })),
+                };
+                send_frames(&mut ws, &mut t, &resp, 1);
+                continue;
+            }
             if req.path == "/big" {
                 // 200 KiB 본문: response(일부) + body_chunk 여러 개, 각 ServiceResponse는 다시 조각으로 쪼개 보낸다
                 let big: Vec<u8> = (0..200 * 1024).map(|i| (i % 253) as u8).collect();
@@ -640,6 +661,7 @@ pub(crate) mod tests {
     #[test]
     fn muse_pin_tofu_via_env_connect() {
         // 공개 connect()가 OHEASY_MUSE_GW를 따르는지: K1 서버에 None→K1, K1→ok, K2→pin_mismatch
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let gw = fake_gateway(0);
         std::env::set_var("OHEASY_MUSE_GW", &gw.base);
         let s = crate::muse::Session { vm_id: "vm-env".into(), hatch_token: "T0KEN".into(), ..Default::default() };
