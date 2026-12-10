@@ -110,8 +110,13 @@ impl Home {
     }
 
     pub fn run(&self, base: &str, args: &[&str]) -> (i32, String, String) {
+        self.run_env(base, args, &[])
+    }
+
+    pub fn run_env(&self, base: &str, args: &[&str], envs: &[(&str, &str)]) -> (i32, String, String) {
         let o = Command::new(env!("CARGO_BIN_EXE_oheasy"))
             .args(args)
+            .envs(envs.iter().copied())
             .env("OHEASY_HOME", &self.dir)
             .env("OHEASY_BASE", base)
             .env("OHEASY_STORE", "file")

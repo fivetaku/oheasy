@@ -6,6 +6,7 @@ mod core;
 mod fsutil;
 mod handler;
 mod secret;
+mod store;
 
 use serde_json::{json, Value};
 use std::io::Write;
@@ -63,7 +64,7 @@ fn status() {
         .unwrap_or(0);
     out(json!({
         "logged_in": ok, "room": cur.get("room"), "cursor_seq": cur.get("seq"), "ledger_entries": entries.len(),
-        "open_cards": open_cards, "home": fsutil::home(),
+        "open_cards": open_cards, "home": fsutil::home(), "store": api::store_kind(),
         "waiting": core::waiting_path().exists(), "pending_reply": core::pending_cmd_path().exists(),
         "next": if ok { Value::Null } else { json!(LOGIN_NEXT) },
         "engine": "rust", "version": env!("CARGO_PKG_VERSION"),
@@ -113,7 +114,7 @@ fn main() {
         }
         "logout" => {
             api::revoke();
-            let _ = std::fs::remove_file(api::sess_path());
+            api::forget();
             let _ = std::fs::remove_file(core::cursor_path());
             out(json!({"logged_out": true}));
         }

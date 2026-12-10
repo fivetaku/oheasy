@@ -178,12 +178,49 @@ pub fn call(method: &str, path: &str, body: Option<&Value>, auth: Option<&str>, 
     }
 }
 
+pub const SESSION_KEY: &str = "pickle-session";
+
+/// 세션을 읽는다. 토큰은 OS 보관소에 있고 session.json에는 보관소 이름·만료 시각만 있다.
+/// 0.5.3 이하의 평문 session.json이면 이 자리에서 보관소로 옮긴다.
 pub fn load() -> Option<Value> {
-    read_json_file(&sess_path())
+    let meta = read_json_file(&sess_path())?;
+    if meta.get("token").is_some() {
+        // 옛 평문 세션: 보관소에 먼저 쓰고 확인한 뒤에만 파일을 메타로 바꾼다(중간에 끊기면 다음 실행이 다시 옮긴다)
+        return match save(&meta) {
+            Ok(()) => Some(meta),
+            Err(e) => {
+                eprintln!("oheasy: 세션을 보관소로 옮기지 못했습니다: {}", crate::secret::scrub(&e.to_string()));
+                Some(meta)
+            }
+        };
+    }
+    let key = meta.get("key").and_then(Value::as_str)?;
+    let kind = meta.get("store").and_then(Value::as_str).map(crate::store::Kind::parse);
+    let raw = crate::store::get(key, kind)?;
+    serde_json::from_str(&raw).ok()
 }
 
+/// 세션 저장: 토큰 묶음은 보관소, session.json은 메타만.
 pub fn save(s: &Value) -> std::io::Result<()> {
-    write_private(&sess_path(), s)
+    let kind = crate::store::set(SESSION_KEY, &s.to_string()).map_err(std::io::Error::other)?;
+    if std::env::var("OHEASY_TEST_CRASH").as_deref() == Ok("after_store_write") {
+        std::process::exit(86); // 시험용: 보관소에 쓴 직후 강제 종료
+    }
+    write_private(
+        &sess_path(),
+        &json!({"store": kind.name(), "key": SESSION_KEY, "jwt_exp": s.get("jwt_exp"), "user_id": s.get("user_id"), "v": 2}),
+    )
+}
+
+/// 보관소 종류("keychain"|"credman"|"file"), 세션이 없으면 None.
+pub fn store_kind() -> Option<String> {
+    read_json_file(&sess_path()).and_then(|m| m.get("store").and_then(Value::as_str).map(String::from))
+}
+
+/// 로그아웃: 보관소 항목과 메타 파일을 지운다.
+pub fn forget() {
+    crate::store::del(SESSION_KEY);
+    let _ = std::fs::remove_file(sess_path());
 }
 
 /// 유효한 액세스 토큰. 만료가 가까우면 회전형 리프레시로 갱신하고 새 세션 토큰을 즉시 저장한다.
@@ -225,7 +262,7 @@ pub fn issued(d2: &Value) -> std::io::Result<()> {
         "jwt_exp": now() + 240.0,
         "user_id": d2.get("user_id"),
     }))?;
-    eprintln!("로그인 성공. 세션 저장: {}", sess_path().display());
+    eprintln!("로그인 성공. 세션은 {}에 저장했습니다.", store_kind().unwrap_or_default());
     Ok(())
 }
 
