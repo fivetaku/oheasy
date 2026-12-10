@@ -1,8 +1,8 @@
 //! Muse(muse.ai 개인 에이전트) 어댑터 — 프로토콜 층(M2).
 //!
-//! 명세: oheasy-lab/muse/PROTOCOL-SPEC.md. 참조 구현(A·B)의 코드는 쓰지 않고 명세에서 다시 구현했다.
+//! 공개 클라이언트의 코드를 가져다 쓰지 않고, 관찰한 통신 방식을 바탕으로 다시 구현했다(비공개 내부 명세).
 //! 구성: auth(쿠키→access_token→vm_id→hatch 토큰), gateway(WSS + Noise XX + 내부 RPC), noise, wire(protobuf·조각).
-//! 보안: TLS 인증서 검증을 끄는 경로는 없다. 서버 Noise 정적키는 vm_id별 TOFU 핀으로 묶는다(SECURITY-REVIEW P0-6).
+//! 보안: TLS 인증서 검증을 끄는 경로는 없다. 서버 Noise 정적키는 vm_id별 TOFU 핀으로 묶는다(보안 점검 P0-6).
 //! 토큰·쿠키는 출력·로그에 쓰지 않는다. 오류 문구는 crate::secret::scrub을 거친다.
 #![allow(dead_code)]
 

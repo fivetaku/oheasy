@@ -136,6 +136,17 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 
 ---
 
+## Meta Muse (no oficial, beta)
+
+oheasy también puede delegar tareas al agente personal de Meta, **Muse** (`muse.ai`). Añade `--to muse` a cualquier comando (p. ej. `oheasy ask --to muse "…"`). El panel y `oheasy view` combinan los mensajes de Pickle y Muse por orden de tiempo e indican quién los envió.
+
+- En macOS lee tu sesión de muse.ai desde navegadores Chromium o Firefox; la primera vez, si `security` pide leer la clave "Safe Storage", elige *Permitir siempre*. En Windows abre una pequeña ventana de inicio de sesión WebView2. Si nada funciona, pega la línea `Cookie` en `oheasy login --to muse --cookie-stdin`.
+- Las solicitudes de aprobación de Muse aparecen como tarjetas con las opciones del propio Muse.
+- La clave del servidor se fija por VM; cuando la VM se reactiva y la clave cambia, se vuelve a fijar, se registra y durante 10 minutos las aprobaciones requieren tu confirmación (`OHEASY_MUSE_STRICT_PIN=1` para detenerse).
+- **Es una reimplementación no oficial.** Meta puede cambiarla o bloquearla y tu cuenta podría ser restringida. Úsala solo con tu cuenta, para tus tareas, y nunca para envíos masivos o automatizados.
+
+---
+
 ## Licencia
 
 MIT — consulta [LICENSE](LICENSE) y [DISCLAIMER.md](DISCLAIMER.md). Pickle es un servicio de Pickle, Inc.; oheasy es una herramienta no oficial y sin relación con Pickle.

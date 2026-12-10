@@ -136,6 +136,17 @@ Pickle には公開 API がないため、oheasy は Pickle アプリが使っ�
 
 ---
 
+## Meta Muse(非公式・ベータ)
+
+oheasy は Meta のパーソナルエージェント **Muse**(`muse.ai`)にも仕事を任せられます。どのコマンドにも `--to muse` を付けるだけです(例: `oheasy ask --to muse "…"`)。パネルと `oheasy view` は Pickle と Muse のメッセージを時系列でまとめ、送り手を表示します。
+
+- macOS はログイン済みのブラウザ(Chromium 系・Firefox)から muse.ai のログインを読み取ります。初回に `security` が「Safe Storage」キーを読む許可を求めたら *常に許可* を選んでください。Windows は小さな WebView2 ログイン画面を開きます。どちらも使えない場合は `oheasy login --to muse --cookie-stdin` に Cookie 行を貼り付けます。
+- Muse の承認リクエストは Muse 自身の選択肢でカードとして表示されます。
+- サーバー鍵は VM ごとに固定し、VM の再起動で変わった場合は記録して再固定し、10 分間は承認に確認を求めます(`OHEASY_MUSE_STRICT_PIN=1` で停止)。
+- **非公式の再実装です。** Meta がいつでも変更・遮断でき、アカウントが制限される可能性があります。自分のアカウントで自分の用途にのみ使い、大量・自動送信には使わないでください。
+
+---
+
 ## ライセンス
 
 MIT — [LICENSE](LICENSE)、[DISCLAIMER.md](DISCLAIMER.md) を参照。Pickle は Pickle, Inc. のサービスであり、oheasy は Pickle とは無関係の非公式ツールです。

@@ -1,6 +1,6 @@
 //! Noise_XX_25519_AESGCM_SHA256 개시자(initiator). snow 크레이트(기본 기능)로 구현한다.
 //!
-//! 명세: PROTOCOL-SPEC.md §3. 빈 prologue, 클라이언트 정적키는 접속마다 새로 만든다(저장하지 않는다).
+//! 내부 명세 §3. 빈 prologue, 클라이언트 정적키는 접속마다 새로 만든다(저장하지 않는다).
 //! 흐름: msg1 쓰기 → msg2 읽기(여기서 서버 정적키가 드러난다 → 핀 확인) → msg3 쓰기 → 전송 모드.
 
 use super::MuseError;

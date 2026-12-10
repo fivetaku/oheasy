@@ -1,6 +1,6 @@
 //! muse.ai 인증 체인: 쿠키 → access_token → vm_id → hatch 토큰, 그리고 VM 깨우기.
 //!
-//! 명세: PROTOCOL-SPEC.md §1. NET-PROBE 실측: Sec-Fetch-*·Origin이 없으면 403, 있으면 지문 없는 평범한 TLS로도 통과.
+//! 내부 명세 §1. 2026-12-10 무인증 실측: Sec-Fetch-*·Origin이 없으면 403, 있으면 지문 없는 평범한 TLS로도 통과.
 //! 그래서 모든 요청에 브라우저 헤더 묶음을 붙인다. TLS는 ureq 기본(rustls + webpki 루트, 검증 켜짐) 그대로 쓴다.
 //! 토큰·쿠키는 어디에도 출력하지 않는다. 오류 문구는 MuseError::new가 scrub한다.
 

@@ -136,6 +136,17 @@ Pickle 没有公开 API，所以 oheasy 直接调用 Pickle 应用使用的服�
 
 ---
 
+## Meta Muse(非官方,测试版)
+
+oheasy 也可以把任务交给 Meta 的个人代理 **Muse**(`muse.ai`)。在任意命令后加 `--to muse` 即可(例如 `oheasy ask --to muse "…"`)。面板和 `oheasy view` 会按时间合并 Pickle 与 Muse 的消息并标出发送方。
+
+- macOS 会从已登录的浏览器(Chromium 系或 Firefox)读取 muse.ai 登录;首次 `security` 请求读取 "Safe Storage" 密钥时请选择 *始终允许*。Windows 会打开一个小的 WebView2 登录窗口。都不行时,把 Cookie 行粘贴到 `oheasy login --to muse --cookie-stdin`。
+- Muse 的授权请求会以卡片形式显示,选项与 Muse 提供的一致。
+- 服务器密钥按 VM 固定;VM 唤醒后密钥会变化,此时重新固定并记录,变化后 10 分钟内授权需要你确认(设 `OHEASY_MUSE_STRICT_PIN=1` 则直接停止)。
+- **这是非官方的重新实现。** Meta 可能随时更改或封锁,账号可能受限。请仅用于本人账号和本人事务,不要用于批量或自动发送。
+
+---
+
 ## 许可证
 
 MIT — 参见 [LICENSE](LICENSE)、[DISCLAIMER.md](DISCLAIMER.md)。Pickle 是 Pickle, Inc. 的服务，oheasy 是与 Pickle 无关的非官方工具。

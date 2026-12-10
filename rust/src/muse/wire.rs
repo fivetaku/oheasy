@@ -1,6 +1,6 @@
 //! Muse 게이트웨이 와이어 형식: protobuf 메시지(손으로 선언한 prost derive)와 조각 분할·재조립.
 //!
-//! 명세: PROTOCOL-SPEC.md §4(프레이밍)·§5.1(내부 RPC)·§6(필드 번호). build.rs/protoc 없이 필드 번호만 맞춘다.
+//! 내부 명세 §4(프레이밍)·§5.1(내부 RPC)·§6(필드 번호). build.rs/protoc 없이 필드 번호만 맞춘다.
 //! WS 바이너리 프레임 1개 = Noise 암호문 1개 = NoiseTransportFrame 1개.
 
 use std::collections::HashMap;

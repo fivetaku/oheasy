@@ -1,7 +1,7 @@
 //! hatch 게이트웨이 연결: WSS 업그레이드 → Noise XX → 내부 RPC(Noise 위의 HTTP).
 //!
-//! 명세: PROTOCOL-SPEC.md §2(접속·502 재시도·wake), §3(Noise), §4(프레이밍), §5.1(RPC 인코딩).
-//! 보안 원칙(SECURITY-REVIEW §2.3, P0-6):
+//! 내부 명세 §2(접속·502 재시도·wake), §3(Noise), §4(프레이밍), §5.1(RPC 인코딩).
+//! 보안 원칙(보안 점검 P0-6):
 //! - TLS 인증서 검증을 끄는 코드 경로가 없다. wss는 항상 webpki 루트로 검증하는 rustls 설정만 쓴다.
 //! - 평문 ws는 시험용으로 루프백 주소(127.0.0.1·::1·localhost)에만 허용한다.
 //! - 서버 Noise 정적키는 호출자가 준 핀과 비교한다. 다르면 msg3을 보내지 않고 끊는다(`pin_mismatch`).

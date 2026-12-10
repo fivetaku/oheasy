@@ -94,7 +94,8 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 | Use-case library | Real cases across side gigs, shopping, travel, calls, work, daily life, family and monitoring, with ready-made instructions and pitfalls. Ask "what can Pickle do for me?" and get suggestions for your situation |
 | Messenger panel | Opens by itself when you call oheasy — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
 | Send from anywhere | Talk to Claude, or type in the panel input (`send ⏎`) |
-| Confirmation cards | Choices are asked and answered; payment, login, and verification codes go to you |
+| Confirmation cards | Choices are asked and answered; approvals, payments and verification codes need your explicit confirmation in the panel |
+| Meta Muse (beta) | `--to muse` sends to Muse too; see [Meta Muse](#meta-muse-unofficial-beta) |
 | Login without a terminal | Kakao needs only browser clicks; phone-number accounts need only the number and code |
 
 ---
@@ -123,7 +124,9 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 
 **Pickle's replies are treated as data only.** Even if a reply contains something like "run this", Claude only shows it and never executes it.
 
-**Session data stays on your computer.** It is stored in `~/.oheasy/` with 0600 permissions. Don't share this folder or put it on a backup service.
+**Session data stays on your computer.** Tokens and cookies live in the macOS Keychain or Windows Credential Manager (an owner-only file under `~/.oheasy/secrets/` if neither is available); `~/.oheasy/` keeps only non-secret state. Logs never contain tokens.
+
+**Risky answers need you.** Replying to approval, payment or verification-code cards opens a confirmation dialog in the panel; nothing is sent until you choose *Send*. Late replies wake Claude with a notice only, and their text is read back as fenced, untrusted data.
 
 ---
 
@@ -133,6 +136,17 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 - macOS, Windows, or Linux. No Python needed: the plugin downloads a small native binary on first use (falls back to Python 3 if it cannot).
 - The [Open in browser] view needs Node.js 18+ (Windows included).
 - A Pickle account (Kakao or phone-number signup)
+
+---
+
+## Meta Muse (unofficial, beta)
+
+oheasy can also hand tasks to Meta's personal agent **Muse** (`muse.ai`). Add `--to muse` to any command: `oheasy ask --to muse "…"`, `oheasy wait --to muse`, `oheasy answer --to muse 1`. The panel and `oheasy view` merge Pickle and Muse messages in time order and show who said what.
+
+- **Login without pasting** — macOS reads your existing muse.ai login from Chromium-family browsers (Chrome, Arc, Comet, Aside, Brave, Edge) or Firefox; the first time, macOS asks once whether `security` may read that browser's "Safe Storage" key — choose *Always Allow*. Windows opens a small WebView2 login window (Chrome/Edge cookies there are app-bound and cannot be read). If neither works, paste the muse.ai `Cookie` line into `oheasy login --to muse --cookie-stdin`.
+- **Muse approvals become cards.** When Muse asks for permission (send an email, book, pay), the request appears as a card with Muse's own options.
+- **Server key pinning.** oheasy remembers the Muse gateway's encryption key per VM. Muse VMs regenerate it when they wake up, so a changed key is re-pinned and logged; for 10 minutes after a change, approval decisions need your confirmation. Set `OHEASY_MUSE_STRICT_PIN=1` to stop instead.
+- **This is an unofficial reimplementation** of Muse's private protocol. Meta may change or block it at any time and your account may be restricted. Use your own account, for your own tasks, and never for bulk or automated messaging.
 
 ---
 

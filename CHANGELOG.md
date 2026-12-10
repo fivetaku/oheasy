@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 — 2026-12-11
+
+보안 정비와 Meta 뮤즈 연결.
+
+- 보안: 늦은 답은 알림만으로 Claude를 깨우고 본문은 `oheasy read`가 데이터 펜스로 감싸 돌려준다(경계 위조 본문은 격리). 승인·결제·인증번호 답은 패널 확인 창과 1회용 확인 토큰(봇·카드·답 해시·60초)을 거친다. 토큰·쿠키는 macOS 키체인(/usr/bin/security 경유)·Windows 자격 증명 관리자로 옮기고 0.5.3 평문 세션은 첫 실행에 옮긴다. 로그·원장·출력에서 토큰·쿠키·인증번호를 가린다(카나리 시험). 로컬 웹 보기는 Host·Origin 확인, 일회용 시작 코드→HttpOnly 쿠키, 본문 64KB 상한, seq 정수 강제.
+- 여러 봇: 모든 명령에 `--to <pickle|muse>`. 기록에 발신 봇이 붙고 패널·`view`는 봇을 시간순으로 합친다. 피클 기록 위치·동작은 그대로.
+- Meta 뮤즈(비공식, 베타): 맥 브라우저 쿠키·윈도우 WebView2 창·붙여넣기 로그인, Noise XX 암호화 연결, VM별 서버 키 고정(VM 재시작에 따른 키 교체는 기록 후 재고정, 10분 확인), 보내기·받기·이어받기, 승인 요청 카드.
+- 의존성: rusqlite 0.44(SQLite CVE 수정 포함), snow, prost, tungstenite(rustls ring). `cargo audit -D warnings` 통과.
+
 ## 0.5.3 — 2026-12-10
 - 로그인 안내가 맥 전용 앱 이름("OheasyKakaoLogin 열기")만 말해 Windows에서 헷갈렸다. CLI·스킬은 "앱 열기 확인 창이 뜨면 허용"으로, README는 OS별 이름(맥 OheasyKakaoLogin, Windows oheasy kakao login)으로 바꿨다. 0.5.2를 Windows 11 실기(ys-l-1419)에서 받기·Git Bash·PowerShell·웹 보기까지 확인했다.
 
