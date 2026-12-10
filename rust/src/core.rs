@@ -79,7 +79,7 @@ pub fn normalize(m: &Value) -> Value {
     static NUM: OnceLock<Regex> = OnceLock::new();
     let role = s(m, "role");
     let mut e = Map::new();
-    e.insert("seq".into(), m.get("seq").cloned().unwrap_or(Value::Null));
+    e.insert("seq".into(), int_or_null(m.get("seq")));
     e.insert("role".into(), json!(role));
     e.insert("at".into(), m.get("at").cloned().unwrap_or(Value::Null));
     e.insert("id".into(), m.get("id").cloned().unwrap_or(Value::Null));
@@ -136,6 +136,16 @@ pub fn normalize(m: &Value) -> Value {
     Value::Object(e)
 }
 
+/// 서버가 준 seq는 정수만 받는다(문자열 숫자는 변환, 그 밖은 null). 화면 속성에 그대로 들어가기 때문.
+pub fn int_or_null(v: Option<&Value>) -> Value {
+    match v {
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => Value::Number(n.clone()),
+        Some(Value::Number(n)) => n.as_f64().filter(|f| f.fract() == 0.0 && f.is_finite()).map(|f| json!(f as i64)).unwrap_or(Value::Null),
+        Some(Value::String(s)) => s.trim().parse::<i64>().map(|i| json!(i)).unwrap_or(Value::Null),
+        _ => Value::Null,
+    }
+}
+
 fn room() -> Result<String, String> {
     let mut c = read_json(&cursor_path());
     if let Some(r) = c.get("room").and_then(Value::as_str) {
@@ -168,7 +178,7 @@ fn poll_inner() -> Result<Value, String> {
     let mut c = read_json(&cursor_path());
     if c.get("seq").is_none() {
         let (_, d) = api::call("GET", &format!("/api/rooms/{rid}/history/delta?after_seq=0&limit=1"), None, Some(&jwt()?), &[]);
-        c["seq"] = d.get("head_seq").filter(|v| !v.is_null()).cloned().unwrap_or(json!(0));
+        c["seq"] = Some(int_or_null(d.get("head_seq"))).filter(|v| !v.is_null()).unwrap_or(json!(0));
         let _ = write_private(&cursor_path(), &c);
     }
     let seq = c.get("seq").cloned().unwrap_or(json!(0));
@@ -186,8 +196,9 @@ fn poll_inner() -> Result<Value, String> {
     let seen: Vec<Value> = ledger(400).iter().filter_map(|e| e.get("seq").filter(|v| !v.is_null()).cloned()).collect();
     let mut new = Vec::new();
     for m in &items {
-        if let Some(sq) = m.get("seq").filter(|v| !v.is_null()) {
-            if seen.contains(sq) {
+        let sqv = int_or_null(m.get("seq"));
+        if !sqv.is_null() {
+            if seen.contains(&sqv) {
                 continue; // 이미 기록한 메시지
             }
         }
@@ -215,8 +226,8 @@ fn poll_inner() -> Result<Value, String> {
     }
     c["cards"] = cards;
     if let Some(last) = items.last() {
-        let next = d.get("next_after").filter(|v| !v.is_null() && v != &&json!(0)).cloned();
-        let by_item = last.get("seq").filter(|v| !v.is_null()).cloned();
+        let next = Some(int_or_null(d.get("next_after"))).filter(|v| !v.is_null() && v != &json!(0));
+        let by_item = Some(int_or_null(last.get("seq"))).filter(|v| !v.is_null());
         if let Some(v) = next.or(by_item) {
             c["seq"] = v;
         }
@@ -525,6 +536,13 @@ mod tests {
         assert_eq!(es[2]["state"], "expired");
         assert_eq!(es[4]["state"], "pending"); // 마지막 메시지 이후·6시간 이내
         assert_eq!(es[5]["state"], "answered"); // 이미 확정된 상태는 그대로
+    }
+    #[test]
+    fn normalize_seq_integer_only() {
+        assert_eq!(normalize(&json!({"seq": 5, "role": "assistant", "text": "a"}))["seq"], 5);
+        assert_eq!(normalize(&json!({"seq": "12", "role": "assistant", "text": "a"}))["seq"], 12);
+        assert_eq!(normalize(&json!({"seq": "<img src=x onerror=alert(1)>", "role": "assistant", "text": "a"}))["seq"], Value::Null);
+        assert_eq!(normalize(&json!({"seq": 1.5, "role": "assistant", "text": "a"}))["seq"], Value::Null);
     }
     #[test]
     fn normalize_card() {

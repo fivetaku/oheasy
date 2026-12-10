@@ -19,9 +19,18 @@ function openIt(u) {
 async function alive(u) {
   try { const r = await fetch(`${u}api/health`, { signal: AbortSignal.timeout(1000) }); return (await r.json()).app === 'oheasy-web' } catch { return false }
 }
+// port-file: 1줄 주소, 2줄 시작 코드 열쇠, 3줄 처음 시작 코드
+const readF = () => (existsSync(F) ? readFileSync(F, 'utf8').split('\n').map(x => x.trim()) : [])
+async function freshCode(u, launch) {
+  try { const r = await fetch(`${u}api/launch`, { method: 'POST', headers: { 'x-launch': launch }, signal: AbortSignal.timeout(1500) }); return (await r.json()).code || '' } catch { return '' }
+}
 
-const old = existsSync(F) ? readFileSync(F, 'utf8').trim() : ''
-if (old && (await alive(old))) { console.log(`URL ${old} reused`); openIt(old); process.exit(0) }
+const [old, launch] = readF()
+if (old && (await alive(old))) {
+  const c = await freshCode(old, launch)
+  const u = c ? `${old}?c=${c}` : old
+  console.log(`URL ${u} reused`); openIt(u); process.exit(0)
+}
 writeFileSync(F, '')
 const log = openSync(`${F}.log`, 'w')
 // Windows에서는 셸 스크립트 실행기를 직접 못 부르므로 server.mjs가 PowerShell 실행기로 명령을 찾게 둔다(--cli 생략)
@@ -29,8 +38,8 @@ const args = [join(root, 'web', 'server.mjs'), '--port-file', F]
 if (!win) args.push('--cli', join(root, 'bin', 'oheasy'))
 spawn(process.execPath, args, { detached: true, stdio: ['ignore', log, log], windowsHide: true }).unref()
 for (let i = 0; i < 100; i++) {
-  const u = existsSync(F) ? readFileSync(F, 'utf8').trim() : ''
-  if (u) { console.log(`URL ${u} started`); openIt(u); process.exit(0) }
+  const [base, , code] = readF()
+  if (base && code) { const u = `${base}?c=${code}`; console.log(`URL ${u} started`); openIt(u); process.exit(0) }
   await new Promise(r => setTimeout(r, 100))
 }
 console.log('ERR 서버가 10초 안에 뜨지 않았습니다')

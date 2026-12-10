@@ -48,8 +48,17 @@ jobs:
           $s = node web/start.mjs $env:GITHUB_WORKSPACE; $s
           if ($s -notmatch '^URL (\S+) started') { exit 1 }
           $u = $Matches[1]
-          (Invoke-WebRequest -UseBasicParsing "${u}api/health").Content
-          $v = (Invoke-WebRequest -UseBasicParsing "${u}api/view").Content; $v
+          $base = $u -replace '\?c=.*$', ''
+          (Invoke-WebRequest -UseBasicParsing "${base}api/health").Content
+          # 인증 없으면 막힌다
+          try { Invoke-WebRequest -UseBasicParsing "${base}api/view" | Out-Null; Write-Host 'view without cookie was allowed'; exit 1 } catch { Write-Host "no cookie -> $($_.Exception.Response.StatusCode.value__)" }
+          # 시작 코드로 쿠키를 받은 뒤 보기
+          Invoke-WebRequest -UseBasicParsing -SessionVariable ws $u | Out-Null
+          $v = (Invoke-WebRequest -UseBasicParsing -WebSession $ws "${base}api/view").Content; $v
           if ($v -match '"error"') { Get-Content "$env:OHEASY_WEB_DIR\oheasy-web.url.log"; exit 1 }
           $s2 = node web/start.mjs $env:GITHUB_WORKSPACE; $s2
           if ($s2 -notmatch 'reused') { exit 1 }
+          if ($s2 -notmatch '\?c=[0-9a-f]{24}') { exit 1 }
+      - name: 웹 서버 보안 시험
+        shell: bash
+        run: node --test web/server.test.mjs

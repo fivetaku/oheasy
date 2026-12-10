@@ -159,7 +159,7 @@ button{font:inherit;color:inherit}
 <div class="toast" id="toast"></div>
 
 <script>
-const TOKEN='__TOKEN__', ALLOW=__ALLOW__, PAGE=40
+const ALLOW=__ALLOW__, PAGE=40
 const BANG='__BANG__'
 const $=id=>document.getElementById(id)
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
@@ -208,7 +208,7 @@ function older(){
   thread.scrollTop=thread.scrollHeight-h+t;busy=false
 }
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
-async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'content-type':'application/json','x-token':TOKEN},body:JSON.stringify(b)});return r.json()}
+async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify(b)});return r.json()}
 const open_=e=>e.kind==='card'&&(e.state==null||e.state==='pending')
 
 // 지난 확인 카드: 뒤에 내가 보낸 메시지가 있거나 6시간 지나면 처리된 것으로 본다(CLI와 같은 규칙)
@@ -229,7 +229,9 @@ function tasksOf(es){
   })
   return ts.reverse()
 }
-const mid=e=>'m'+Math.round(e.at*1000)
+const mid=e=>'m'+Math.round(Number(e.at)*1000)
+// seq는 서버 값이라 숫자만 남긴다(속성·onclick에 들어간다)
+const sq=e=>String(e.seq??'').replace(/[^0-9]/g,'')
 
 function draw(keep){
   const es=all.slice(-shown)
@@ -248,7 +250,7 @@ function draw(keep){
       const p=open_(e),ex=e.state==='expired',opts=e.options||[]
       const body=opts.length?`<div class="opts">${opts.map((o,i)=>`<button class="opt" ${p?'':'disabled'} onclick="answer(${i+1})"><span class="n">${i+1}</span><span>${esc(o)}</span></button>`).join('')}</div>`
         :`<div class="two"><button class="btn pri" ${p?'':'disabled'} onclick="answer('승인')">승인</button><button class="btn" ${p?'':'disabled'} onclick="answer('거절')">거절</button></div>`
-      h+=`<div class="card ${p?'wait':''}" id="c${e.seq}"><span class="tag ${p?'':'off'}">${p?'답을 기다리는 중':ex?'지난 요청':'처리됨'}</span><h3>${esc(e.text)}</h3>${body}</div>`
+      h+=`<div class="card ${p?'wait':''}" id="c${sq(e)}"><span class="tag ${p?'':'off'}">${p?'답을 기다리는 중':ex?'지난 요청':'처리됨'}</span><h3>${esc(e.text)}</h3>${body}</div>`
       prevKind=''}
   }
   h+=`<div class="typing ${waiting?'on':''}"><i></i><i></i><i></i><span style="margin-left:6px">피클이 일하는 중</span></div>`
@@ -266,8 +268,8 @@ function render(d){
   $('tasks').innerHTML=ts.slice(0,60).map(t=>`<div class="task" onclick="jump('${mid(t.sent)}')"><span class="st ${t.status}"></span><div><div class="tt">${esc(clean(t.sent.text))}</div><div class="meta">${t.label} · ${ago(t.at)}</div></div></div>`).join('')||'<div class="empty">아직 맡긴 일이 없습니다</div>'
   const pend=es.filter(open_)
   $('nowCnt').textContent=pend.length?`확인할 것 ${pend.length}건`:'지금 확인할 것이 없습니다'
-  $('pend').innerHTML=pend.length?pend.map(e=>`<div class="ncard" onclick="jump('c${e.seq}')"><div class="k">${(e.options||[]).length?'선택 필요':'승인 필요'}</div><div class="t">${esc(e.text)}</div></div>`).join(''):'<div class="empty">피클이 묻는 게 생기면 여기에 뜹니다</div>'
-  $('pill').className='pill'+(pend.length?' on':'');$('pill').textContent=`확인 대기 ${pend.length}`;$('pill').onclick=()=>pend[0]&&jump('c'+pend[0].seq)
+  $('pend').innerHTML=pend.length?pend.map(e=>`<div class="ncard" onclick="jump('c${sq(e)}')"><div class="k">${(e.options||[]).length?'선택 필요':'승인 필요'}</div><div class="t">${esc(e.text)}</div></div>`).join(''):'<div class="empty">피클이 묻는 게 생기면 여기에 뜹니다</div>'
+  $('pill').className='pill'+(pend.length?' on':'');$('pill').textContent=`확인 대기 ${pend.length}`;$('pill').onclick=()=>pend[0]&&jump('c'+sq(pend[0]))
   $('recent').innerHTML=es.filter(e=>e.kind==='sent').slice(-6).reverse().map(e=>`<div class="recent" title="${esc(clean(e.text))}" onclick="jump('${mid(e)}')">${esc(clean(e.text).slice(0,60))}</div>`).join('')
   $('dot').className='dot'+(waiting?' wait':'');$('stateText').textContent=waiting?'피클이 일하는 중':'피클 연결됨'
 }
