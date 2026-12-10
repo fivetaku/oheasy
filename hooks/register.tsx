@@ -242,7 +242,7 @@ async function openWeb($: any) {
   const env = await $.process.hookEnv()
   const root = `${env.CLAUDE_PLUGIN_ROOT}`
   try {
-    const r = await $.process.run(['sh', `${root}/web/start.sh`, root, 'open'], { timeoutMs: 15000 })
+    const r = await $.process.run(['node', `${root}/web/start.mjs`, root, 'open'], { timeoutMs: 20000 })
     const u = String(r.stdout || '').match(/URL (\S+)/)?.[1]
     $.ui.toast(u ? `브라우저에서 열었습니다: ${u}` : `웹 화면을 열지 못했습니다: ${String(r.stdout || r.stderr).slice(-120)}`)
   } catch (e) { $.ui.toast(`웹 화면을 열지 못했습니다: ${String(e).slice(0, 120)}`) }

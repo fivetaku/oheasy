@@ -1,0 +1,53 @@
+name: windows-e2e
+# Windows에서 실행기(Git Bash·PowerShell)·카카오 처리기·웹 보기까지 실제로 도는지 확인한다(로그인 없이)
+on:
+  push:
+    paths: ['bin/**', 'web/**', 'hooks/**', 'rust/**', '.github/workflows/windows-e2e.yml']
+  pull_request:
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: windows-latest
+    env:
+      OHEASY_HOME: ${{ runner.temp }}\oh
+      OHEASY_WEB_DIR: ${{ runner.temp }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: build
+        working-directory: rust
+        run: cargo build --release
+      - name: Git Bash 실행기
+        shell: bash
+        run: |
+          export OHEASY_BIN="$GITHUB_WORKSPACE/rust/target/release/oheasy.exe"
+          out=$(bash bin/oheasy status); echo "$out"
+          echo "$out" | grep -q '"logged_in":false'
+          bash bin/oheasy version
+      - name: PowerShell 실행기
+        shell: powershell
+        run: |
+          $env:OHEASY_BIN = "$env:GITHUB_WORKSPACE\rust\target\release\oheasy.exe"
+          $out = & .\bin\oheasy.ps1 status; $out
+          if ($out -notmatch '"logged_in":false') { exit 1 }
+          $r = & .\bin\oheasy.ps1 resolve; $r
+          if ($r -notmatch 'oheasy.exe') { exit 1 }
+      - name: 카카오 처리기 전환·복구(HKCU)
+        shell: bash
+        run: |
+          out=$(./rust/target/release/oheasy.exe handler-selftest); echo "$out"
+          echo "$out" | grep -q '"ok":true'
+      - name: 웹 보기
+        shell: powershell
+        run: |
+          $env:OHEASY_BIN = "$env:GITHUB_WORKSPACE\rust\target\release\oheasy.exe"
+          $s = node web/start.mjs $env:GITHUB_WORKSPACE; $s
+          if ($s -notmatch '^URL (\S+) started') { exit 1 }
+          $u = $Matches[1]
+          (Invoke-WebRequest -UseBasicParsing "${u}api/health").Content
+          $v = (Invoke-WebRequest -UseBasicParsing "${u}api/view").Content; $v
+          if ($v -match '"error"') { Get-Content "$env:OHEASY_WEB_DIR\oheasy-web.url.log"; exit 1 }
+          $s2 = node web/start.mjs $env:GITHUB_WORKSPACE; $s2
+          if ($s2 -notmatch 'reused') { exit 1 }
