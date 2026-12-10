@@ -5,6 +5,7 @@ mod api;
 mod bots;
 mod muse_cli;
 mod confirm;
+mod cookies;
 mod core;
 mod fsutil;
 mod handler;

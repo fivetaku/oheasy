@@ -22,6 +22,11 @@ html-escape = "0.2"
 encoding_rs = "0.8"
 fs4 = { version = "0.13", features = ["sync"] }
 url = "2"
+rusqlite = { version = "0.37", features = ["bundled"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
