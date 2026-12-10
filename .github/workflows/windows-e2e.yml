@@ -8,11 +8,13 @@ on:
 jobs:
   e2e:
     runs-on: windows-latest
-    env:
-      OHEASY_HOME: ${{ runner.temp }}\oh
-      OHEASY_WEB_DIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
+      - name: 상태 폴더
+        shell: bash
+        run: |
+          echo "OHEASY_HOME=$RUNNER_TEMP\\oh" >> "$GITHUB_ENV"
+          echo "OHEASY_WEB_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
