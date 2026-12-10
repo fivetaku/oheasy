@@ -2,6 +2,7 @@
 //! 모든 결과는 표준 출력 한 줄 JSON, 진행·안내는 표준 오류. 상태 파일: ~/.oheasy/ (0600).
 
 mod api;
+mod confirm;
 mod core;
 mod fsutil;
 mod handler;
@@ -136,14 +137,44 @@ fn main() {
         }
         "wait" => out(core::wait(args.first().and_then(|a| a.parse().ok()).unwrap_or(core::SLICE), 20.0)),
         "answer" => {
+            let token = flag(&mut args, "--confirm");
             if args.is_empty() {
                 return out(json!({"error": "번호나 답할 텍스트가 필요합니다"}));
             }
             let text = args.join(" ");
             let card = core::open_card();
+            if let Some(c) = card.as_ref().filter(|c| confirm::gated("pickle", c)) {
+                let cid = confirm::card_id(c);
+                let checked = match token.as_deref() {
+                    Some(t) => confirm::consume(t, "pickle", &cid, &text),
+                    None => Err("confirm_required"),
+                };
+                if let Err(code) = checked {
+                    out(json!({"sent": false, "error": code, "card": cid, "card_kind": c.get("card_kind"),
+                               "hint": "승인·결제·인증번호 같은 확인 요청은 사용자 확인이 필요하다. 사용자에게 무엇에 어떻게 답할지 묻고, 같은 answer 명령을 다시 실행하면 패널이 사용자에게 확인을 받는다."}));
+                    std::process::exit(3);
+                }
+            }
             let otp = card.as_ref().map_or(false, |c| matches!(c.get("card_kind").and_then(Value::as_str), Some("otp" | "login" | "code")));
             let masked = format!("otp_answer(len={})", text.chars().count());
             out(core::send_as(&text, "claude", otp.then_some(masked.as_str())))
+        }
+        "answer-check" => {
+            // 패널 훅용: 지금 열린 카드에 답하려면 확인이 필요한가
+            let card = core::open_card();
+            let gated = card.as_ref().map_or(false, |c| confirm::gated("pickle", c));
+            out(json!({"gated": gated, "bot": "pickle", "level": confirm::level("pickle").name(),
+                       "card": card.map(|c| json!({"id": confirm::card_id(&c), "card_kind": c.get("card_kind"), "text": c.get("text"), "options": c.get("options")}))}))
+        }
+        "confirm-issue" => {
+            // 패널 훅 전용(사용자 확인 뒤). Claude의 도구 호출로는 훅이 막는다.
+            let bot = flag(&mut args, "--to").unwrap_or_else(|| "pickle".into());
+            let card = flag(&mut args, "--card").unwrap_or_default();
+            let answer = flag(&mut args, "--answer").unwrap_or_default();
+            if card.is_empty() {
+                return out(json!({"error": "--card가 필요합니다"}));
+            }
+            out(confirm::issue(&bot, &card, &answer))
         }
         "poll" => {
             let r = core::poll();

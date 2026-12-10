@@ -134,3 +134,67 @@ test('wake envelope: 기다림이 끝난 뒤 도착한 답은 본문 없이 알�
   expect(submits[0]).toContain('oheasy read --late')
   expect(submits[0]).toContain('pickle 2건(확인 요청 1건) id 9,10')
 })
+
+function gateHarness(on: any, opts: { gated: boolean; pick: string }) {
+  const seen: { tool: string; command?: string; input?: any }[] = []
+  const runs: string[][] = []
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/p' } }))
+  on('tool.call', (_: any, e: any) => {
+    seen.push({ tool: e.tool, command: e.command, input: e })
+    if (e.tool === 'AskUserQuestion') {
+      const q = e.questions?.[0]?.question ?? e.input?.questions?.[0]?.question ?? ''
+      return { result: { questions: e.questions, answers: { [q]: opts.pick } } }
+    }
+    return { result: {} }
+  })
+  on('process.run', (_: any, e: any) => {
+    const argv: string[] = e.argv ?? []
+    runs.push(argv)
+    if (argv.includes('answer-check'))
+      return { value: { exitCode: 0, stdout: JSON.stringify({ gated: opts.gated, card: { id: '7', card_kind: 'payment', text: '결제할까요?' } }), stderr: '' } }
+    if (argv.includes('confirm-issue')) return { value: { exitCode: 0, stdout: '{"confirm":"tok123"}', stderr: '' } }
+    return { value: { exitCode: 0, stdout: JSON.stringify({ entries: [], at: 1, waiting: false, late: [] }), stderr: '' } }
+  })
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  return { seen, runs }
+}
+
+test('confirm gate: 위험 카드 답은 사용자가 보내기를 고르면 1회용 토큰을 붙여 실행한다', async ($, on) => {
+  const h = gateHarness(on, { gated: true, pick: '보내기' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r: any = await $.tool.call({ tool: 'Bash', command: '/p/bin/oheasy answer "1"' } as any)
+  expect(r?.deny).toBeUndefined()
+  const bash = h.seen.filter(s => s.tool === 'Bash')
+  expect(bash[bash.length - 1].command).toBe('/p/bin/oheasy answer --confirm tok123 "1"')
+  expect(h.runs.some(a => a.includes('confirm-issue') && a.includes('--answer') && a.includes('1'))).toBe(true)
+})
+
+test('confirm gate: 사용자가 보내지 않기를 고르면 거부한다', async ($, on) => {
+  const h = gateHarness(on, { gated: true, pick: '보내지 않기' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r: any = await $.tool.call({ tool: 'Bash', command: '/p/bin/oheasy answer 1' } as any)
+  expect(String(r?.deny ?? '')).toContain('허락하지 않았다')
+  expect(h.runs.some(a => a.includes('confirm-issue'))).toBe(false)
+})
+
+test('confirm gate: Claude가 토큰 발급·보관 폴더를 직접 건드리면 거부한다', async ($, on) => {
+  gateHarness(on, { gated: false, pick: '' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  for (const command of ['/p/bin/oheasy confirm-issue --card 7 --answer 1', 'echo x > ~/.oheasy/confirm/abc', 'cat ~/.oheasy/secrets/pickle-session', '/p/bin/oheasy answer --confirm abc 1', 'echo hi; /p/bin/oheasy answer 1']) {
+    const r: any = await $.tool.call({ tool: 'Bash', command } as any)
+    expect(String(r?.deny ?? '')).not.toBe('')
+  }
+  const w: any = await $.tool.call({ tool: 'Write', file_path: '/Users/u/.oheasy/policy.toml', content: 'x' } as any)
+  expect(String(w?.deny ?? '')).not.toBe('')
+})
+
+test('confirm gate: 선택형 카드는 묻지 않고 그대로 실행한다', async ($, on) => {
+  const h = gateHarness(on, { gated: false, pick: '' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: '/p/bin/oheasy answer 2' } as any)
+  const bash = h.seen.filter(s => s.tool === 'Bash')
+  expect(bash[bash.length - 1].command).toBe('/p/bin/oheasy answer 2')
+})

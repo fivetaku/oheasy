@@ -283,13 +283,82 @@ async function send($: any, text: string) {
   }
 }
 
+// Claude가 직접 건드리면 안 되는 오이지 내부: 확인 토큰 발급·보관 폴더, 비밀 보관소, 권한 정책
+const GUARD_CMD = /confirm-issue|OHEASY_CONFIRM|OHEASY_STORE|\.oheasy[\\/]+(confirm|secrets|policy\.toml)/
+const GUARD_PATH = /\.oheasy[\\/]+(confirm|secrets|policy\.toml|session\.json)/
+
+// 셸 명령 문자열을 인자로 대략 나눈다(작은따옴표·큰따옴표 묶음 지원)
+export function shellWords(cmd: string): string[] {
+  const out: string[] = []
+  const re = /'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(cmd))) out.push(m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3]))
+  return out
+}
+
+// `.../bin/oheasy [--to 봇] answer <답>`에서 봇과 답을 꺼낸다. answer 호출이 아니면 null
+export function parseAnswer(cmd: string): { bot: string; answer: string; ownConfirm: boolean } | null {
+  if (/[;&|`$(){}<>]/.test(cmd.replace(/'[^']*'|"[^"]*"/g, ''))) return null // 복합 명령은 해석하지 않는다(아래에서 거부)
+  const w = shellWords(cmd)
+  const i = w.findIndex(x => /[\\/]bin[\\/]oheasy(\.ps1)?$/.test(x) || x === 'oheasy')
+  if (i < 0) return null
+  const rest = w.slice(i + 1)
+  const a = rest.indexOf('answer')
+  if (a < 0) return null
+  let bot = 'pickle'
+  let ownConfirm = false
+  const args: string[] = []
+  const tail = [...rest.slice(0, a), ...rest.slice(a + 1)]
+  for (let k = 0; k < tail.length; k++) {
+    if (tail[k] === '--to') { bot = tail[++k] ?? bot; continue }
+    if (tail[k] === '--confirm') { ownConfirm = true; k++; continue }
+    if (k >= a) args.push(tail[k])
+  }
+  return { bot, answer: args.join(' '), ownConfirm }
+}
+
+async function cliJson($: any, args: string[]): Promise<any> {
+  const r = await $.process.run([...(await cli($)), ...args], { timeoutMs: 20000 })
+  try { return JSON.parse(String(r.stdout || '{}').trim()) } catch { return {} }
+}
+
+// 위험 카드 답변: 사용자에게 직접 묻고, 보내기로 하면 1회용 확인 토큰을 붙인 명령으로 바꾼다
+async function gateAnswer($: any, cmd: string): Promise<{ deny?: string; command?: string }> {
+  const p = parseAnswer(cmd)
+  if (!p) {
+    if (/\banswer\b/.test(cmd) && /[\\/]bin[\\/]oheasy/.test(cmd) && /[;&|`$(){}<>]/.test(cmd.replace(/'[^']*'|"[^"]*"/g, '')))
+      return { deny: 'oheasy answer는 다른 명령과 묶지 말고 단독으로 실행한다.' }
+    return {}
+  }
+  if (p.ownConfirm) return { deny: '확인 토큰은 패널이 사용자 확인 뒤 붙인다. --confirm 없이 다시 실행한다.' }
+  const chk = await cliJson($, ['answer-check', '--to', p.bot])
+  if (!chk.gated) return {}
+  const card = chk.card ?? {}
+  const q = `${p.bot}의 확인 요청에 답하려 합니다.\n요청: ${narrow(String(card.text ?? '')).slice(0, 300)}\n보낼 답: ${narrow(p.answer).slice(0, 200)}\n이 답을 보낼까요?`
+  let choice = ''
+  try { choice = await $.ui.ask(q, { options: ['보내기', '보내지 않기'], header: '오이지 확인' }) } catch { choice = '' }
+  if (choice !== '보내기') return { deny: '사용자가 이 확인 요청에 대한 답 보내기를 허락하지 않았다. 보내지 않는다.' }
+  const iss = await cliJson($, ['confirm-issue', '--to', p.bot, '--card', String(card.id ?? ''), '--answer', p.answer])
+  if (!iss.confirm) return { deny: '확인 토큰을 만들지 못했다.' }
+  return { command: cmd.replace(/\banswer\b/, `answer --confirm ${iss.confirm}`) }
+}
+
 export const register: Register = on => {
-  // 오이지 스킬 호출이나 bin/oheasy 실행을 보면 패널을 연다
+  // 오이지 스킬 호출이나 bin/oheasy 실행을 보면 패널을 연다. 위험 카드 답변은 사용자 확인을 거친다
   on('tool.call', async ($, e, next) => {
+    const cmd = String((e as any).command ?? '')
+    const path = String((e as any).file_path ?? (e as any).notebook_path ?? (e as any).path ?? '')
+    if ((e.tool === 'Bash' && GUARD_CMD.test(cmd)) || (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(e.tool) && GUARD_PATH.test(path)))
+      return { deny: '오이지의 확인 토큰·비밀 보관소·권한 정책은 Claude가 직접 다룰 수 없다. 사용자에게 필요한 일을 설명한다.' }
     const isOheasy =
       (e.tool === 'Skill' && String((e as any).skill ?? '').includes('oheasy')) ||
-      (e.tool === 'Bash' && /[\\/]bin[\\/]oheasy/.test(String((e as any).command ?? '')))
+      (e.tool === 'Bash' && /[\\/]bin[\\/]oheasy/.test(cmd))
     if (isOheasy) await activate($)
+    if (e.tool === 'Bash' && /[\\/]bin[\\/]oheasy/.test(cmd) && /\banswer\b/.test(cmd)) {
+      const g = await gateAnswer($, cmd)
+      if (g.deny) return { deny: g.deny }
+      if (g.command) return next({ ...(e as any), command: g.command })
+    }
     return next(e)
   })
 

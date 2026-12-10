@@ -33,7 +33,14 @@ fn canary_normal_flow() {
     let h = Home::new("canary1");
     h.plant_session(3600.0);
     let mut outs = Vec::new();
-    for args in [vec!["status"], vec!["send", "안녕"], vec!["poll"], vec!["view"], vec!["answer", CANARY_OTP], vec!["wait", "1"], vec!["read", "--late"]] {
+    for args in [vec!["status"], vec!["send", "안녕"], vec!["poll"], vec!["view"]] {
+        let (_, o, e) = h.run(&m.base, &args);
+        outs.push(o);
+        outs.push(e);
+    }
+    // 인증번호 카드는 확인 토큰을 받아야 답이 나간다(패널 훅이 사용자 확인 뒤 발급하는 흐름)
+    let tok = h.json(&m.base, &["confirm-issue", "--to", "pickle", "--card", "2", "--answer", CANARY_OTP])["confirm"].as_str().unwrap().to_string();
+    for args in [vec!["answer", "--confirm", tok.as_str(), CANARY_OTP], vec!["wait", "1"], vec!["read", "--late"]] {
         let (_, o, e) = h.run(&m.base, &args);
         outs.push(o);
         outs.push(e);
