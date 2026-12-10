@@ -88,6 +88,21 @@ pub fn pickle_route(items: Value) -> Route {
     })
 }
 
+/// 보낸 뒤에야 답이 보이는 피클 서버(실제처럼 명령 이후 답만 delta에 나온다).
+pub fn pickle_route_after_send(items: Value) -> Route {
+    let posted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let inner = pickle_route(items);
+    Arc::new(move |m, p, b| {
+        if m == "POST" && p == "/api/rooms/room1/messages" {
+            posted.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if m == "GET" && p.starts_with("/api/rooms/room1/history/delta") && !p.contains("limit=1") && !posted.load(std::sync::atomic::Ordering::SeqCst) {
+            return (200, json!({"items": [], "next_after": 0}));
+        }
+        inner(m, p, b)
+    })
+}
+
 pub struct Home {
     pub dir: PathBuf,
 }

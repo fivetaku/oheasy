@@ -12,17 +12,49 @@ use std::sync::OnceLock;
 pub const MAX_WAIT: u64 = 3600;
 pub const SLICE: u64 = 600;
 
+/// 지원하는 봇. 피클은 0.5.3과 같은 자리(~/.oheasy/)를 그대로 쓰고, 다른 봇은 ~/.oheasy/bots/<봇>/를 쓴다.
+pub const BOTS: &[&str] = &["pickle", "muse"];
+
+static BOT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// 이번 실행이 다루는 봇을 정한다(`--to`). 기본은 pickle.
+pub fn set_bot(b: &str) {
+    *BOT.lock().unwrap() = b.to_string();
+}
+
+pub fn bot() -> String {
+    let b = BOT.lock().unwrap().clone();
+    if b.is_empty() { "pickle".into() } else { b }
+}
+
+/// 봇별 상태 폴더.
+pub fn bot_home() -> PathBuf {
+    match bot().as_str() {
+        "pickle" => home(),
+        b => home().join("bots").join(b),
+    }
+}
+
+/// 정해진 봇으로 잠깐 바꿔 실행한다(view가 여러 봇을 합칠 때).
+pub fn with_bot<T>(b: &str, f: impl FnOnce() -> T) -> T {
+    let prev = BOT.lock().unwrap().clone();
+    set_bot(b);
+    let r = f();
+    set_bot(&prev);
+    r
+}
+
 pub fn ledger_path() -> PathBuf {
-    home().join("ledger.jsonl")
+    bot_home().join("ledger.jsonl")
 }
 pub fn cursor_path() -> PathBuf {
-    home().join("cursor.json")
+    bot_home().join("cursor.json")
 }
 pub fn waiting_path() -> PathBuf {
-    home().join("waiting.json") // Claude 쪽 ask/wait가 기다리는 중이라는 표식
+    bot_home().join("waiting.json") // Claude 쪽 ask/wait가 기다리는 중이라는 표식
 }
 pub fn pending_cmd_path() -> PathBuf {
-    home().join("pending_cmd.json") // 기다림이 답 없이 끝난 명령(늦은 답 알림 대상)
+    bot_home().join("pending_cmd.json") // 기다림이 답 없이 끝난 명령(늦은 답 알림 대상)
 }
 
 fn obj() -> Value {
@@ -39,16 +71,39 @@ pub fn jwt() -> Result<String, String> {
     api::jwt()
 }
 
+/// 원장 끝 n건. 모든 항목에 `bot` 칸을 채운다(0.5.3 원장은 bot이 없으므로 지금 봇으로 본다).
 pub fn ledger(n: usize) -> Vec<Value> {
     let lines = read_lines(&ledger_path()).unwrap_or_default();
     let start = lines.len().saturating_sub(n);
-    lines[start..].iter().filter(|l| !l.trim().is_empty()).filter_map(|l| serde_json::from_str(l).ok()).collect()
+    let b = bot();
+    lines[start..]
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|mut e| {
+            if e.get("bot").map_or(true, Value::is_null) {
+                e["bot"] = json!(b);
+            }
+            e
+        })
+        .collect()
 }
 
-/// 원장에 붙인다. 토큰·쿠키 모양의 값은 본문에 섞여 있어도 가려서 남긴다.
+/// 원장에 붙인다. 발신 봇을 적고, 토큰·쿠키 모양의 값은 본문에 섞여 있어도 가려서 남긴다.
 pub fn append(entries: &[Value]) {
+    let _ = std::fs::create_dir_all(bot_home());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(bot_home(), std::fs::Permissions::from_mode(0o700));
+    }
+    let b = bot();
     if let Ok(mut f) = open_append_private(&ledger_path()) {
         for e in entries {
+            let mut e = e.clone();
+            if e.get("bot").map_or(true, Value::is_null) {
+                e["bot"] = json!(b);
+            }
             let _ = writeln!(f, "{}", crate::secret::scrub_tokens(&e.to_string()));
         }
     }
@@ -163,11 +218,16 @@ fn room() -> Result<String, String> {
 
 /// 새 메시지를 받아 원장에 붙인다. 패널 폴링과 Claude의 wait가 겹치지 않게 받기·기록 구간을 잠근다.
 pub fn poll() -> Value {
-    let _g = match FileLock::acquire(&home().join("poll.lock")) {
+    let _ = std::fs::create_dir_all(bot_home());
+    let _g = match FileLock::acquire(&bot_home().join("poll.lock")) {
         Ok(g) => g,
         Err(e) => return json!({"error": format!("lock {e}")}),
     };
-    match poll_inner() {
+    let r = match bot().as_str() {
+        "pickle" => poll_inner(),
+        other => crate::bots::poll(other),
+    };
+    match r {
         Ok(v) => v,
         Err(e) => json!({"error": e}),
     }
@@ -270,6 +330,38 @@ pub fn expire_cards(entries: &mut [Value], now_ts: f64) {
     }
 }
 
+/// 여러 봇의 원장을 시간순으로 합친 보기(패널·웹용). 각 항목에 `bot`이 있다.
+pub fn snapshot_all(extra: Option<Value>) -> Value {
+    let mut entries: Vec<Value> = Vec::new();
+    let mut late: Vec<Value> = Vec::new();
+    let mut waiting = false;
+    for b in BOTS {
+        let has = *b == "pickle" || home().join("bots").join(b).exists();
+        if !has {
+            continue;
+        }
+        let snap = with_bot(b, || snapshot(None));
+        entries.extend(snap["entries"].as_array().cloned().unwrap_or_default());
+        late.extend(snap["late"].as_array().cloned().unwrap_or_default());
+        waiting |= snap["waiting"] == true;
+    }
+    entries.sort_by(|a, b| {
+        let (x, y) = (a.get("at").and_then(Value::as_f64).unwrap_or(0.0), b.get("at").and_then(Value::as_f64).unwrap_or(0.0));
+        x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let keep = entries.len().saturating_sub(200);
+    let mut m = Map::new();
+    m.insert("entries".into(), json!(entries[keep..].to_vec()));
+    m.insert("at".into(), json!(now()));
+    m.insert("waiting".into(), json!(waiting));
+    m.insert("late".into(), json!(late));
+    m.insert("bots".into(), json!(BOTS));
+    if let Some(Value::Object(x)) = extra {
+        m.extend(x);
+    }
+    Value::Object(m)
+}
+
 pub fn snapshot(extra: Option<Value>) -> Value {
     let c = read_json(&cursor_path());
     let cards = c.get("cards").cloned().unwrap_or_else(obj);
@@ -300,6 +392,9 @@ pub fn send(text: &str, source: &str) -> Value {
 
 /// 보내되 원장에는 `ledger_text`로 남긴다(인증번호 답처럼 값을 남기면 안 되는 경우).
 pub fn send_as(text: &str, source: &str, ledger_text: Option<&str>) -> Value {
+    if bot() != "pickle" {
+        return crate::bots::send(&bot(), text, source, ledger_text);
+    }
     let rid = match room() {
         Ok(r) => r,
         Err(e) => return json!({"sent": false, "error": e}),
@@ -460,7 +555,7 @@ pub fn open_card() -> Option<Value> {
 }
 
 pub fn late_notice_path() -> PathBuf {
-    home().join("late_notice.json") // 마지막으로 Claude에 알린 늦은 답 목록(read --late가 읽는다)
+    bot_home().join("late_notice.json") // 마지막으로 Claude에 알린 늦은 답 목록(read --late가 읽는다)
 }
 
 /// 늦은 답 알림을 처리했다고 표시한다. 알린 답은 `read --late`로 읽을 수 있게 남겨 둔다.
@@ -474,6 +569,20 @@ pub fn ack_late() -> Value {
     json!({"acked": true, "count": ids.len(), "ids": ids})
 }
 
+/// 모든 봇의 늦은 답 알림을 처리했다고 표시한다(패널은 봇을 가리지 않고 한 번에 ack한다).
+pub fn ack_late_all() -> Value {
+    if !BOT.lock().unwrap().is_empty() {
+        return ack_late();
+    }
+    let (mut count, mut ids) = (0u64, Vec::new());
+    for b in BOTS {
+        let r = with_bot(b, ack_late);
+        count += r["count"].as_u64().unwrap_or(0);
+        ids.extend(r["ids"].as_array().cloned().unwrap_or_default());
+    }
+    json!({"acked": true, "count": count, "ids": ids})
+}
+
 /// 원장 항목의 식별자: 서버 seq, 없으면 id, 없으면 client_msg_id.
 pub fn entry_id(e: &Value) -> Value {
     e.get("seq").filter(|v| !v.is_null()).or(e.get("id").filter(|v| !v.is_null())).or(e.get("client_msg_id")).cloned().unwrap_or(Value::Null)
@@ -481,11 +590,18 @@ pub fn entry_id(e: &Value) -> Value {
 
 /// 봇 답을 펜스로 감싸 돌려준다. `ids`가 비면 마지막 늦은 답 알림의 항목.
 pub fn read(ids: &[String], late: bool) -> Value {
-    let pool: Vec<Value> = if late || ids.is_empty() {
-        read_json(&late_notice_path()).get("entries").and_then(Value::as_array).cloned().unwrap_or_default()
-    } else {
-        ledger(400).into_iter().filter(|e| ids.iter().any(|i| num_str(&entry_id(e)) == *i)).collect()
-    };
+    // --to가 없으면 모든 봇에서 찾는다
+    let bots: Vec<String> = if BOT.lock().unwrap().is_empty() { BOTS.iter().map(|b| b.to_string()).collect() } else { vec![bot()] };
+    let mut pool: Vec<Value> = Vec::new();
+    for b in &bots {
+        with_bot(b, || {
+            if late || ids.is_empty() {
+                pool.extend(read_json(&late_notice_path()).get("entries").and_then(Value::as_array).cloned().unwrap_or_default());
+            } else {
+                pool.extend(ledger(400).into_iter().filter(|e| ids.iter().any(|i| num_str(&entry_id(e)) == *i)));
+            }
+        });
+    }
     let n = crate::secret::nonce();
     let items: Vec<Value> = pool
         .iter()

@@ -32,6 +32,9 @@ const CARD_LABEL: Record<string, string> = {
   login: '로그인 요청',
 }
 
+const BOT_LABEL: Record<string, string> = { pickle: '피클', muse: '뮤즈' }
+const botName = (b?: string) => BOT_LABEL[b ?? 'pickle'] ?? String(b)
+
 function clock(at?: number | null): string {
   if (!at) return ''
   const ms = at > 1e12 ? at : at * 1000
@@ -182,7 +185,7 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
     if (late.length && !data.waiting && cmd === 'poll' && !notifying) await notifyLate($, late)
     if ((data.new ?? 0) > 0) {
       const last = entries[entries.length - 1]
-      if (entries.filter(isOpenCard).length > openBefore) $.ui.toast('🥒 피클이 확인을 기다려요')
+      if (entries.filter(isOpenCard).length > openBefore) $.ui.toast(`🥒 ${botName(entries.filter(isOpenCard).at(-1)?.bot)}이(가) 확인을 기다려요`)
       else if (last && last.kind === 'reply') $.ui.toast('🥒 새 답이 도착했어요')
     }
   } catch (err) {
@@ -407,15 +410,15 @@ export const register: Register = on => {
       } else if (m.kind === 'card') {
         const open = isOpenCard(m)
         const label = CARD_LABEL[m.card_kind ?? ''] ?? '요청'
-        left(`${k}h`, `피클 · ${label} ${clock(m.at)}`, undefined, true)
+        left(`${k}h`, `${botName(m.bot)} · ${label} ${clock(m.at)}`, undefined, true)
         bubble(k, m.text || label, open ? 'yellow' : 'gray', 'l', maxBubble)
         if (open) {
           ;(m.options ?? []).forEach((o, j) =>
             row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => send($, String(j + 1))}>{`  ${j + 1}. ${narrow(o)}`.slice(0, listCols)}</Button></Box>))
-          if (m.card_kind && m.card_kind !== 'choice') left(`${k}n`, '  피클 앱에서 처리하거나 아래 입력창에 답하세요.', undefined, true)
+          if (m.card_kind && m.card_kind !== 'choice') left(`${k}n`, `  ${botName(m.bot)} 앱에서 처리하거나 아래 입력창에 답하세요.`, undefined, true)
         } else left(`${k}s`, m.state === 'expired' ? '  (지난 요청 — 이미 지나간 확인이에요)' : `  (${m.state})`, undefined, true)
       } else {
-        left(`${k}h`, `피클 ${clock(m.at)}`, undefined, true)
+        left(`${k}h`, `${botName(m.bot)} ${clock(m.at)}`, undefined, true)
         bubble(k, m.text, 'green', 'l')
       }
       left(`${k}g`, ' ')

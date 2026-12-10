@@ -2,6 +2,8 @@
 //! 모든 결과는 표준 출력 한 줄 JSON, 진행·안내는 표준 오류. 상태 파일: ~/.oheasy/ (0600).
 
 mod api;
+mod bots;
+mod muse_cli;
 mod confirm;
 mod core;
 mod fsutil;
@@ -25,7 +27,8 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
   oheasy ack-late                       늦은 답 알림을 처리했다고 표시(mod용)
   oheasy read [--late | <id>...]        봇 답 본문을 데이터 펜스로 감싸 읽기(늦은 답 알림은 --late)
   oheasy answer <번호|텍스트>           승인·선택 카드에 답(번호는 선택지 번호)
-  oheasy view | poll                    원장 보기 / 새 메시지 받고 보기 (mod 패널용)
+  oheasy view | poll                    원장 보기(모든 봇 합침) / 새 메시지 받고 보기 (mod 패널용)
+  --to <pickle|muse>                    어느 봇과 주고받을지(기본 pickle). 모든 명령에 붙일 수 있다
   oheasy logout                         세션 폐기
   oheasy version                        버전
 
@@ -41,7 +44,10 @@ fn out(v: Value) {
 }
 
 fn logged_in() -> bool {
-    api::sess_path().exists() && core::jwt().is_ok()
+    match core::bot().as_str() {
+        "pickle" => api::sess_path().exists() && core::jwt().is_ok(),
+        b => bots::logged_in(b),
+    }
 }
 
 fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
@@ -88,8 +94,20 @@ fn login() {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // --to <봇>: 어느 봇과 주고받을지(기본 pickle). 명령 앞뒤 어디에 와도 된다
+    if let Some(b) = flag(&mut args, "--to") {
+        if !core::BOTS.contains(&b.as_str()) {
+            out(json!({"error": "unknown_bot", "bot": b, "bots": core::BOTS}));
+            std::process::exit(2);
+        }
+        core::set_bot(&b);
+    }
     let cmd = if args.is_empty() { "help".to_string() } else { args.remove(0) };
     if NEEDS_LOGIN.contains(&cmd.as_str()) && !logged_in() {
+        if core::bot() != "pickle" {
+            return out(json!({"logged_in": false, "error": "login_required", "bot": core::bot(),
+                              "next": format!("`oheasy login --to {}`로 로그인한다.", core::bot())}));
+        }
         return out(json!({"logged_in": false, "error": "not_logged_in", "next": LOGIN_NEXT}));
     }
     match cmd.as_str() {
@@ -143,10 +161,11 @@ fn main() {
             }
             let text = args.join(" ");
             let card = core::open_card();
-            if let Some(c) = card.as_ref().filter(|c| confirm::gated("pickle", c)) {
+            let bot = core::bot();
+            if let Some(c) = card.as_ref().filter(|c| confirm::gated(&bot, c)) {
                 let cid = confirm::card_id(c);
                 let checked = match token.as_deref() {
-                    Some(t) => confirm::consume(t, "pickle", &cid, &text),
+                    Some(t) => confirm::consume(t, &bot, &cid, &text),
                     None => Err("confirm_required"),
                 };
                 if let Err(code) = checked {
@@ -162,13 +181,14 @@ fn main() {
         "answer-check" => {
             // 패널 훅용: 지금 열린 카드에 답하려면 확인이 필요한가
             let card = core::open_card();
-            let gated = card.as_ref().map_or(false, |c| confirm::gated("pickle", c));
-            out(json!({"gated": gated, "bot": "pickle", "level": confirm::level("pickle").name(),
+            let bot = core::bot();
+            let gated = card.as_ref().map_or(false, |c| confirm::gated(&bot, c));
+            out(json!({"gated": gated, "bot": bot, "level": confirm::level(&bot).name(),
                        "card": card.map(|c| json!({"id": confirm::card_id(&c), "card_kind": c.get("card_kind"), "text": c.get("text"), "options": c.get("options")}))}))
         }
         "confirm-issue" => {
             // 패널 훅 전용(사용자 확인 뒤). Claude의 도구 호출로는 훅이 막는다.
-            let bot = flag(&mut args, "--to").unwrap_or_else(|| "pickle".into());
+            let bot = core::bot();
             let card = flag(&mut args, "--card").unwrap_or_default();
             let answer = flag(&mut args, "--answer").unwrap_or_default();
             if card.is_empty() {
@@ -180,8 +200,9 @@ fn main() {
             let r = core::poll();
             out(core::snapshot(Some(r)))
         }
-        "view" => out(core::snapshot(None)),
-        "ack-late" => out(core::ack_late()),
+        // --to가 없으면 모든 봇을 시간순으로 합쳐 보여 준다(패널·웹)
+        "view" => out(if std::env::args().any(|a| a == "--to") { core::snapshot(None) } else { core::snapshot_all(None) }),
+        "ack-late" => out(core::ack_late_all()),
         "read" => {
             let late = args.iter().any(|a| a == "--late");
             let ids: Vec<String> = args.iter().filter(|a| !a.starts_with("--")).cloned().collect();

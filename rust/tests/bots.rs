@@ -1,0 +1,104 @@
+//! AC-06.x 봇 고르기(--to)와 봇별 원장, AC-09.4 피클 회귀.
+mod common;
+use common::*;
+use serde_json::{json, Value};
+
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
+}
+
+fn write_ledger(p: &std::path::Path, es: &[Value]) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, es.iter().map(|e| e.to_string() + "\n").collect::<String>()).unwrap();
+}
+
+#[test]
+fn ledger_compat_053_reads_as_pickle() {
+    let m = Mock::start(pickle_route(json!([])));
+    let h = Home::new("bots1");
+    h.plant_session(3600.0);
+    let t = now();
+    // 0.5.3이 남긴 원장(bot 칸 없음)
+    let old = [
+        json!({"kind": "sent", "role": "user", "text": "식당 찾아줘", "source": "claude", "at": t - 30.0, "seq": null, "ok": true}),
+        json!({"kind": "reply", "role": "assistant", "text": "3곳 찾았어요", "at": t - 20.0, "seq": 11}),
+    ];
+    write_ledger(&h.dir.join("ledger.jsonl"), &old);
+    let before = std::fs::read_to_string(h.dir.join("ledger.jsonl")).unwrap();
+    for args in [vec!["view"], vec!["view", "--to", "pickle"], vec!["--to", "pickle", "view"]] {
+        let v = h.json(&m.base, &args);
+        let es = v["entries"].as_array().unwrap();
+        assert_eq!(es.len(), 2, "{args:?} {v}");
+        assert!(es.iter().all(|e| e["bot"] == "pickle"));
+        assert_eq!(es[1]["text"], "3곳 찾았어요");
+    }
+    // --to 없이 보내도 예전처럼 피클로 간다
+    let s = h.json(&m.base, &["send", "고마워"]);
+    assert_eq!(s["sent"], true, "{s}");
+    assert_eq!(m.count(|r| r.method == "POST" && r.path == "/api/rooms/room1/messages"), 1);
+    // 예전 줄은 그대로, 새 줄에는 bot 칸
+    let after = std::fs::read_to_string(h.dir.join("ledger.jsonl")).unwrap();
+    assert!(after.starts_with(&before));
+    assert!(after.lines().last().unwrap().contains("\"bot\":\"pickle\""));
+}
+
+#[test]
+fn view_merge_shows_bots_in_time_order() {
+    let m = Mock::start(pickle_route(json!([])));
+    let h = Home::new("bots2");
+    h.plant_session(3600.0);
+    let t = now();
+    write_ledger(&h.dir.join("ledger.jsonl"), &[
+        json!({"kind": "reply", "role": "assistant", "text": "피클1", "at": t - 30.0, "seq": 1}),
+        json!({"kind": "reply", "role": "assistant", "text": "피클2", "at": t - 10.0, "seq": 2}),
+    ]);
+    write_ledger(&h.dir.join("bots").join("muse").join("ledger.jsonl"), &[
+        json!({"kind": "reply", "role": "assistant", "text": "뮤즈1", "at": t - 20.0, "id": "m1", "bot": "muse"}),
+    ]);
+    let v = h.json(&m.base, &["view"]);
+    let es = v["entries"].as_array().unwrap();
+    let seq: Vec<(String, String)> = es.iter().map(|e| (e["bot"].as_str().unwrap().into(), e["text"].as_str().unwrap().into())).collect();
+    assert_eq!(seq, vec![("pickle".into(), "피클1".into()), ("muse".into(), "뮤즈1".into()), ("pickle".into(), "피클2".into())]);
+    // --to muse는 뮤즈만
+    let vm = h.json(&m.base, &["view", "--to", "muse"]);
+    assert_eq!(vm["entries"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn unknown_bot_lists_supported() {
+    let m = Mock::start(pickle_route(json!([])));
+    let h = Home::new("bots3");
+    let (code, out, _) = h.run(&m.base, &["send", "--to", "foo", "hi"]);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(code, 2);
+    assert_eq!(v["error"], "unknown_bot");
+    assert_eq!(v["bots"], json!(["pickle", "muse"]));
+    assert_eq!(m.count(|_| true), 0);
+}
+
+#[test]
+fn pickle_ask_flow_unchanged() {
+    // 보내기 → 답 받기(완결 답) 흐름이 0.5.3과 같은 모양으로 끝난다
+    let t = now() + 60.0;
+    let items = json!([{"seq": 5, "role": "assistant", "text": "식당 6곳을 찾았어요. 1) 고깃집 2) 국숫집 3) 분식집 4) 한식당 5) 중식당 6) 일식당 — 위치와 가격대까지 정리했어요.", "at": t}]);
+    let m = Mock::start(pickle_route_after_send(items));
+    let h = Home::new("bots4");
+    h.plant_session(3600.0);
+    let (_, out, _) = h.run_env(&m.base, &["ask", "식당 찾아줘", "--wait", "5"], &[]);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["sent"], true, "{v}");
+    assert_eq!(v["status"], "completed", "{v}");
+    assert_eq!(v["replies"][0]["bot"], "pickle");
+}
+
+#[test]
+fn pickle_answer_choice_and_ack_late() {
+    let t = now() + 60.0;
+    let items = json!([{"seq": 8, "role": "agent_request", "state": "pending", "at": t, "request": {"kind": "choice", "question": "어디?", "options": [{"label": "1. A"}, {"label": "2. B"}]}}]);
+    let m = Mock::start(pickle_route(items));
+    let h = Home::new("bots5");
+    h.plant_session(3600.0);
+    h.json(&m.base, &["poll"]);
+    assert_eq!(h.json(&m.base, &["answer", "1"])["sent"], true);
+    assert_eq!(h.json(&m.base, &["ack-late"])["acked"], true);
+}

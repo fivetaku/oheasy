@@ -1,5 +1,6 @@
 export type Entry = {
   kind: 'sent' | 'reply' | 'progress' | 'card'
+  bot?: string
   role: string
   text: string
   seq?: number | null
