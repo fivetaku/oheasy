@@ -22,6 +22,7 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
   oheasy send \"<명령>\" [--from 출처]    보내기만
   oheasy wait [초]                      마지막 명령 이후 답을 기다림(진행 중이면 10분씩 자동 연장, 최대 60분)
   oheasy ack-late                       늦은 답 알림을 처리했다고 표시(mod용)
+  oheasy read [--late | <id>...]        봇 답 본문을 데이터 펜스로 감싸 읽기(늦은 답 알림은 --late)
   oheasy answer <번호|텍스트>           승인·선택 카드에 답(번호는 선택지 번호)
   oheasy view | poll                    원장 보기 / 새 메시지 받고 보기 (mod 패널용)
   oheasy logout                         세션 폐기
@@ -149,9 +150,11 @@ fn main() {
             out(core::snapshot(Some(r)))
         }
         "view" => out(core::snapshot(None)),
-        "ack-late" => {
-            core::ack_late();
-            out(json!({"acked": true}))
+        "ack-late" => out(core::ack_late()),
+        "read" => {
+            let late = args.iter().any(|a| a == "--late");
+            let ids: Vec<String> = args.iter().filter(|a| !a.starts_with("--")).cloned().collect();
+            out(core::read(&ids, late))
         }
         "handler-status" => out(json!({"handler": handler::describe()})),
         "handler-selftest" => out(handler::selftest()),
