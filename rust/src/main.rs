@@ -9,6 +9,7 @@ mod cookies;
 mod core;
 mod fsutil;
 mod handler;
+mod muse;
 mod secret;
 mod store;
 mod webview_login;
