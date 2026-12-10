@@ -38,7 +38,7 @@
 /oheasy login
 ```
 
-ブラウザで Kakao ログインが開いたらログインし、「Open OheasyKakaoLogin」を許可すれば完了です。ターミナルに入力するものはありません。SMS で登録したアカウントの場合は、Claude が電話番号と認証コードを聞きます。
+ブラウザで Kakao ログインが開いたらログインし、アプリを開く確認(macOS は「OheasyKakaoLogin」、Windows は「oheasy kakao login」)を許可すれば完了です。ターミナルに入力するものはありません。SMS で登録したアカウントの場合は、Claude が電話番号と認証コードを聞きます。
 
 ### 5. 頼む
 

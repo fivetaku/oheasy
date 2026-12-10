@@ -27,7 +27,7 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
 
 모든 출력은 한 줄 JSON. 상태 파일: ~/.oheasy/ (session.json·ledger.jsonl·cursor.json, 0600).";
 
-const LOGIN_NEXT: &str = "로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 (기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고 OheasyKakaoLogin 열기를 허용해 주세요'만 말한다. 로그인되면 하려던 일을 이어서 한다.";
+const LOGIN_NEXT: &str = "로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 (기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고, 앱 열기 확인 창이 뜨면 허용해 주세요'만 말한다. 로그인되면 하려던 일을 이어서 한다.";
 const NEEDS_LOGIN: &[&str] = &["send", "ask", "wait", "answer", "poll"];
 
 fn out(v: Value) {

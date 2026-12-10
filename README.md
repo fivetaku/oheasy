@@ -38,7 +38,7 @@ English | [한국어](README.ko.md) | [中文](README.zh.md) | [日本語](READM
 /oheasy login
 ```
 
-When the Kakao login opens in your browser, sign in and allow "Open OheasyKakaoLogin". That's it; there is nothing to type in the terminal. If your account was created with a phone number, Claude will ask for the number and the verification code.
+When the Kakao login opens in your browser, sign in and allow the app-open prompt ("OheasyKakaoLogin" on macOS, "oheasy kakao login" on Windows). That's it; there is nothing to type in the terminal. If your account was created with a phone number, Claude will ask for the number and the verification code.
 
 ### 5. Delegate
 

@@ -38,7 +38,7 @@
 /oheasy login
 ```
 
-浏览器打开 Kakao 登录页后，登录并允许"Open OheasyKakaoLogin"即可完成。终端里不需要输入任何内容。如果账号是用手机号注册的，Claude 会向你询问号码和验证码。
+浏览器打开 Kakao 登录页后，登录并允许打开应用的提示(macOS 为"OheasyKakaoLogin"，Windows 为"oheasy kakao login")即可完成。终端里不需要输入任何内容。如果账号是用手机号注册的，Claude 会向你询问号码和验证码。
 
 ### 5. 开始委托
 

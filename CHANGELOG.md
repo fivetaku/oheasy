@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.3 — 2026-12-10
+- 로그인 안내가 맥 전용 앱 이름("OheasyKakaoLogin 열기")만 말해 Windows에서 헷갈렸다. CLI·스킬은 "앱 열기 확인 창이 뜨면 허용"으로, README는 OS별 이름(맥 OheasyKakaoLogin, Windows oheasy kakao login)으로 바꿨다. 0.5.2를 Windows 11 실기(ys-l-1419)에서 받기·Git Bash·PowerShell·웹 보기까지 확인했다.
+
 ## 0.5.2 — 2026-12-10
 - **Windows에서 [브라우저로 보기].** 0.5.0의 웹 보기가 `sh` 스크립트·`open`/`xdg-open`·셸 실행기 직접 호출에 기대어 Windows에서는 뜨지 않았다. 켜기를 `web/start.mjs`(Node, 맥·리눅스·Windows 공통)로 옮기고, Windows에서는 서버가 PowerShell 실행기(`oheasy.ps1 resolve`)로 받은 Rust 실행 파일을 부르며, 브라우저는 기본 처리기로 연다. `web/start.sh`는 호환용으로 `start.mjs`를 부른다.
 - **Windows E2E CI.** `windows-latest`에서 Git Bash·PowerShell 실행기, 카카오 처리기 전환·복구(HKCU), 웹 보기 켜기·재사용을 로그인 없이 확인한다(`.github/workflows/windows-e2e.yml`).

@@ -38,7 +38,7 @@
 /oheasy login
 ```
 
-Cuando se abra el inicio de sesión de Kakao en el navegador, entra y permite "Open OheasyKakaoLogin"; con eso termina. No hay nada que escribir en la terminal. Si la cuenta se creó con un número de teléfono, Claude te pedirá el número y el código de verificación.
+Cuando se abra el inicio de sesión de Kakao en el navegador, entra y permite el aviso para abrir la app ("OheasyKakaoLogin" en macOS, "oheasy kakao login" en Windows); con eso termina. No hay nada que escribir en la terminal. Si la cuenta se creó con un número de teléfono, Claude te pedirá el número y el código de verificación.
 
 ### 5. Encargar
 
