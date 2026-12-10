@@ -22,6 +22,15 @@ html-escape = "0.2"
 encoding_rs = "0.8"
 fs4 = { version = "0.13", features = ["sync"] }
 url = "2"
+# Muse 어댑터(M2): Noise XX·protobuf·블로킹 WebSocket. rustls는 ureq와 같은 ring 백엔드만 쓴다(aws-lc 금지 — 교차 빌드에 NASM 필요).
+snow = "0.10"
+prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+rcgen = "0.14"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
