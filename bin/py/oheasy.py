@@ -48,7 +48,7 @@ def status():
     ok = logged_in()
     entries = C.ledger(400)
     cur = C.read_json(C.CURSOR, {})
-    open_cards = [e for e in C.snapshot()["entries"] if e.get("kind") == "card" and e.get("state") in (None, "pending")]
+    open_cards = [e for e in C.snapshot()["entries"] if C.is_open_card(e)]
     out({"logged_in": ok, "room": cur.get("room"), "cursor_seq": cur.get("seq"), "ledger_entries": len(entries),
          "open_cards": len(open_cards), "home": P.HOME,
          "waiting": os.path.exists(C.WAITING), "pending_reply": os.path.exists(C.PENDING_CMD),

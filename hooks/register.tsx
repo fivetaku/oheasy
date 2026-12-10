@@ -237,11 +237,15 @@ async function resizePane($: any, columns: number) {
   await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', columns: want })
 }
 
-// 창 전체로 크게 보기. 패널 안 버튼을 누른 경우에만 엔진이 받아 준다. Esc로 원래 자리로 돌아간다
-async function fullPane($: any) {
-  // 열 때마다 폭 요청이 새로 적용되므로, 정해 둔 폭을 같이 넘겨 Esc 뒤에도 유지한다
-  const want = await read($, paneCols)
-  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', placement: 'full', focus: true, ...(want > 0 ? { columns: want } : {}) })
+// 브라우저로 보기: 로컬 웹 화면(web/server.mjs)을 띄우고 기본 브라우저로 연다. 이미 떠 있으면 그 주소를 다시 연다
+async function openWeb($: any) {
+  const env = await $.process.hookEnv()
+  const root = `${env.CLAUDE_PLUGIN_ROOT}`
+  try {
+    const r = await $.process.run(['sh', `${root}/web/start.sh`, root, 'open'], { timeoutMs: 15000 })
+    const u = String(r.stdout || '').match(/URL (\S+)/)?.[1]
+    $.ui.toast(u ? `브라우저에서 열었습니다: ${u}` : `웹 화면을 열지 못했습니다: ${String(r.stdout || r.stderr).slice(-120)}`)
+  } catch (e) { $.ui.toast(`웹 화면을 열지 못했습니다: ${String(e).slice(0, 120)}`) }
 }
 
 async function submit($: any, text: string) {
@@ -327,7 +331,7 @@ export const register: Register = on => {
           ;(m.options ?? []).forEach((o, j) =>
             row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => send($, String(j + 1))}>{`  ${j + 1}. ${narrow(o)}`.slice(0, listCols)}</Button></Box>))
           if (m.card_kind && m.card_kind !== 'choice') left(`${k}n`, '  피클 앱에서 처리하거나 아래 입력창에 답하세요.', undefined, true)
-        } else left(`${k}s`, `  (${m.state})`, undefined, true)
+        } else left(`${k}s`, m.state === 'expired' ? '  (지난 요청 — 이미 지나간 확인이에요)' : `  (${m.state})`, undefined, true)
       } else {
         left(`${k}h`, `피클 ${clock(m.at)}`, undefined, true)
         bubble(k, m.text, 'green', 'l')
@@ -375,8 +379,7 @@ export const register: Register = on => {
             {!following && <Button key="to-end" plain onPress={() => scrollEnd($)}>↓ 맨 아래로</Button>}
             {e.props.placement === 'dock' && <Button key="wider" plain onPress={() => resizePane($, width + 10)}>[넓게]</Button>}
             {e.props.placement === 'dock' && <Button key="narrower" plain onPress={() => resizePane($, width - 10)}>[좁게]</Button>}
-            {e.props.placement !== 'full' && <Button key="full" plain onPress={() => fullPane($)}>[크게 보기]</Button>}
-            {e.props.placement === 'full' && <Text dimColor>Esc: 원래대로</Text>}
+            <Button key="web" plain onPress={() => openWeb($)}>[브라우저로 보기]</Button>
           </Box>
         </Box>
         {f.error && <Text color="red">⚠ {f.error}</Text>}

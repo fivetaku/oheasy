@@ -55,7 +55,7 @@ fn status() {
         .as_array()
         .map(|a| {
             a.iter()
-                .filter(|e| e["kind"] == "card" && (e.get("state").map_or(true, Value::is_null) || e["state"] == "pending"))
+                .filter(|e| core::is_open_card(e))
                 .count()
         })
         .unwrap_or(0);

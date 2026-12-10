@@ -183,6 +183,26 @@ def _poll():
     return {"new": len(new)}
 
 
+CARD_TTL = 6 * 3600
+
+
+def is_open_card(e):
+    return e.get("kind") == "card" and e.get("state") in (None, "pending")
+
+
+def expire_cards(entries, now=None):
+    """지난 카드 만료: 카드보다 나중에 보낸 내 메시지(sent)가 있거나 카드가 생긴 지 6시간이 지났으면
+    대기 중인 카드의 state를 "expired"로 본다. 원장 파일은 고치지 않고 읽을 때만 계산한다."""
+    now = time.time() if now is None else now
+    last_sent = max((e.get("at") or 0 for e in entries if e.get("kind") == "sent"), default=0)
+    for e in entries:
+        if is_open_card(e):
+            at = e.get("at") or 0
+            if last_sent > at or now - at > CARD_TTL:
+                e["state"] = "expired"
+    return entries
+
+
 def snapshot(extra=None):
     c = read_json(CURSOR, {})
     cards = c.get("cards", {})
@@ -190,6 +210,7 @@ def snapshot(extra=None):
     for e in out:
         if e.get("kind") == "card" and str(e.get("seq")) in cards:
             e["state"] = cards[str(e.get("seq"))]
+    expire_cards(out)
     return {"entries": out, "at": time.time(), "waiting": is_waiting(), "late": late_replies(), **(extra or {})}
 
 
@@ -253,11 +274,11 @@ def wait(timeout=SLICE, quiet=20):
     try:
         while True:
             poll()
-            cur = ledger(400)
+            cur = expire_cards(ledger(400))
             if len(cur) != seen:
                 seen, last_change = len(cur), time.time()
             got = [e for e in cur[last_sent + 1 if last_sent >= 0 else base:] if e.get("kind") != "sent"]
-            if any(e.get("kind") == "card" and e.get("state") in (None, "pending") for e in got):
+            if any(is_open_card(e) for e in got):
                 _clear(PENDING_CMD)
                 return {"status": "input_required", "replies": got}
             working = not got or still_working(got)

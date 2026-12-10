@@ -232,6 +232,31 @@ fn num_str(v: &Value) -> String {
     }
 }
 
+/// 카드가 아직 답을 기다리는 상태인가(state가 없거나 pending).
+pub fn is_open_card(e: &Value) -> bool {
+    s(e, "kind") == "card" && (matches!(e.get("state"), None | Some(Value::Null)) || s(e, "state") == "pending")
+}
+
+/// 지난 카드 만료: 카드보다 나중에 보낸 내 메시지(kind=="sent")가 있거나 카드가 생긴 지 6시간이 지났으면
+/// 대기 중인 카드의 state를 "expired"로 본다. 원장 파일은 건드리지 않고 읽을 때만 계산한다.
+pub const CARD_TTL_SECS: f64 = 6.0 * 3600.0;
+pub fn expire_cards(entries: &mut [Value], now_ts: f64) {
+    let last_sent = entries
+        .iter()
+        .filter(|e| s(e, "kind") == "sent")
+        .filter_map(|e| e.get("at").and_then(Value::as_f64))
+        .fold(0.0_f64, f64::max);
+    for e in entries.iter_mut() {
+        if !is_open_card(e) {
+            continue;
+        }
+        let at = e.get("at").and_then(Value::as_f64).unwrap_or(0.0);
+        if last_sent > at || now_ts - at > CARD_TTL_SECS {
+            e["state"] = json!("expired");
+        }
+    }
+}
+
 pub fn snapshot(extra: Option<Value>) -> Value {
     let c = read_json(&cursor_path());
     let cards = c.get("cards").cloned().unwrap_or_else(obj);
@@ -244,6 +269,7 @@ pub fn snapshot(extra: Option<Value>) -> Value {
             }
         }
     }
+    expire_cards(&mut out, now());
     let mut m = Map::new();
     m.insert("entries".into(), json!(out));
     m.insert("at".into(), json!(now()));
@@ -342,12 +368,13 @@ pub fn wait(timeout: u64, quiet: f64) -> Value {
     let result = loop {
         poll();
         cur = ledger(400);
+        expire_cards(&mut cur, now());
         if cur.len() != seen {
             seen = cur.len();
             last_change = now();
         }
         got = cur.iter().skip(from).filter(|e| s(e, "kind") != "sent").cloned().collect();
-        if got.iter().any(|e| s(e, "kind") == "card" && (matches!(e.get("state"), None | Some(Value::Null)) || s(e, "state") == "pending")) {
+        if got.iter().any(is_open_card) {
             clear(pending_cmd_path());
             break Some(json!({"status": "input_required", "replies": got}));
         }
@@ -424,6 +451,24 @@ mod tests {
         assert!(still_working(&[json!({"kind":"reply","text":"정리해서 알려 드릴게요!"})]));
         assert!(!still_working(&[json!({"kind":"reply","text":"식당 6곳을 찾았어요. 1) 고깃집 ..."})]));
         assert!(!still_working(&[json!({"kind":"progress","text":"x"}), json!({"kind":"reply","text":"결과입니다"})]));
+    }
+    #[test]
+    fn expire_old_or_answered_cards() {
+        let now_ts = 1_000_000.0;
+        let mut es = vec![
+            json!({"kind":"card","at":now_ts-5000.0,"state":"pending","seq":1}),
+            json!({"kind":"card","at":now_ts-7.0*3600.0,"state":null,"seq":2}),
+            json!({"kind":"card","at":now_ts-3000.0,"state":"pending","seq":3}),
+            json!({"kind":"sent","at":now_ts-2000.0}),
+            json!({"kind":"card","at":now_ts-10.0,"state":"pending","seq":4}),
+            json!({"kind":"card","at":now_ts-9000.0,"state":"answered","seq":5}),
+        ];
+        expire_cards(&mut es, now_ts);
+        assert_eq!(es[0]["state"], "expired"); // 뒤에 내 메시지가 있음
+        assert_eq!(es[1]["state"], "expired"); // 6시간 경과
+        assert_eq!(es[2]["state"], "expired");
+        assert_eq!(es[4]["state"], "pending"); // 마지막 메시지 이후·6시간 이내
+        assert_eq!(es[5]["state"], "answered"); // 이미 확정된 상태는 그대로
     }
     #[test]
     fn normalize_card() {
