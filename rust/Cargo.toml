@@ -22,7 +22,7 @@ html-escape = "0.2"
 encoding_rs = "0.8"
 fs4 = { version = "0.13", features = ["sync"] }
 url = "2"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
@@ -45,8 +45,8 @@ core-foundation = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
-wry = "0.53"
-tao = "0.34"
+wry = "0.58"
+tao = "0.38"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security_Credentials"] }
 
 [profile.release]
