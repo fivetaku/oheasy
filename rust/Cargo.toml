@@ -37,6 +37,8 @@ security-framework = "3"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+wry = "0.53"
+tao = "0.34"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security_Credentials"] }
 
 [profile.release]

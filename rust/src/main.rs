@@ -11,6 +11,7 @@ mod fsutil;
 mod handler;
 mod secret;
 mod store;
+mod webview_login;
 
 use serde_json::{json, Value};
 use std::io::Write;
