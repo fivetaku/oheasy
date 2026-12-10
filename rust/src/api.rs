@@ -83,7 +83,9 @@ pub fn log(event: &str, kw: Map<String, Value>) {
     let mut obj = Map::new();
     obj.insert("t".into(), json!(utc_stamp(crate::fsutil::now() as i64)));
     obj.insert("event".into(), json!(event));
-    obj.extend(kw);
+    if let Value::Object(clean) = crate::secret::scrub_value(&Value::Object(kw)) {
+        obj.extend(clean);
+    }
     if let Ok(mut f) = crate::fsutil::open_append_private(&p) {
         let _ = writeln!(f, "{}", Value::Object(obj));
     }
@@ -104,13 +106,28 @@ fn utc_stamp(secs: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
+/// HTTP 기록은 상태·길이·오류 코드만 남긴다. 본문과 쿼리 문자열은 남기지 않는다(비밀값이 섞일 수 있다).
 fn http_log(method: &str, path: &str, status: u16, body: Option<&str>) {
     let mut m = Map::new();
     m.insert("method".into(), json!(method));
     m.insert("path".into(), json!(path.split('?').next().unwrap_or(path)));
     m.insert("status".into(), json!(status));
-    m.insert("body".into(), body.map(|b| json!(b.chars().take(300).collect::<String>())).unwrap_or(Value::Null));
+    if let Some(b) = body {
+        m.insert("len".into(), json!(b.len()));
+        if let Some(code) = error_code(b) {
+            m.insert("code".into(), json!(code));
+        }
+    }
     log("http", m);
+}
+
+/// 오류 본문에서 짧은 코드만 꺼낸다(`detail`·`error`·`code`·`type` 값이 40자 이하 식별자일 때).
+pub fn error_code(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    ["detail", "error", "code", "type", "reason"].iter().find_map(|k| {
+        let s = v.get(*k)?.as_str()?;
+        (s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c))).then(|| s.to_string())
+    })
 }
 
 fn with_headers(mut req: ureq::Request, auth: Option<&str>) -> ureq::Request {
@@ -157,7 +174,7 @@ pub fn call(method: &str, path: &str, body: Option<&Value>, auth: Option<&str>, 
     http_log(method, path, status, if status >= 400 || status == 0 { Some(&raw) } else { None });
     match serde_json::from_str::<Value>(&raw) {
         Ok(v) => (status, v),
-        Err(_) => (status, json!({"_raw": raw.chars().take(300).collect::<String>()})),
+        Err(_) => (status, json!({"_raw": crate::secret::scrub(&raw.chars().take(300).collect::<String>())})),
     }
 }
 
@@ -188,7 +205,8 @@ pub fn jwt() -> Result<String, String> {
         &[("X-Pickle-Login-Session-Rotation", "1")],
     );
     if st != 200 {
-        return Err(format!("refresh 실패 {st} {d}"));
+        let code = d.get("detail").or(d.get("error")).and_then(Value::as_str).map(|c| crate::secret::scrub(c)).unwrap_or_default();
+        return Err(format!("refresh 실패 {st} {code}").trim().to_string());
     }
     let j = d.get("login_session_jwt").and_then(Value::as_str).ok_or("refresh 응답에 jwt 없음")?.to_string();
     s["jwt"] = json!(j);
@@ -254,7 +272,7 @@ pub fn phone_finish(code: &str) -> bool {
         let _ = std::fs::remove_file(pending_path());
         return true;
     }
-    eprintln!("실패: {st} {}", d2.get("status").or(d2.get("detail")).unwrap_or(&Value::Null));
+    eprintln!("실패: {st} {}", crate::secret::scrub(&d2.get("status").or(d2.get("detail")).unwrap_or(&Value::Null).to_string()));
     false
 }
 
@@ -369,7 +387,7 @@ fn kakao_finish_inner(arg: Option<&str>, wait_secs: u64) -> Result<(), String> {
     if st == 200 && d2.get("status").and_then(Value::as_str) == Some("issued") {
         issued(&d2).map_err(|e| e.to_string())
     } else {
-        Err(format!("Pickle 로그인 결과: {st} {}", d2.get("status").or(d2.get("detail")).unwrap_or(&Value::Null)))
+        Err(format!("Pickle 로그인 결과: {st} {}", crate::secret::scrub(&d2.get("status").or(d2.get("detail")).unwrap_or(&Value::Null).to_string())))
     }
 }
 

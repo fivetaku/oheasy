@@ -45,10 +45,11 @@ pub fn ledger(n: usize) -> Vec<Value> {
     lines[start..].iter().filter(|l| !l.trim().is_empty()).filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
+/// 원장에 붙인다. 토큰·쿠키 모양의 값은 본문에 섞여 있어도 가려서 남긴다.
 pub fn append(entries: &[Value]) {
     if let Ok(mut f) = open_append_private(&ledger_path()) {
         for e in entries {
-            let _ = writeln!(f, "{e}");
+            let _ = writeln!(f, "{}", crate::secret::scrub_tokens(&e.to_string()));
         }
     }
 }
@@ -62,6 +63,7 @@ fn re(pat: &'static str, cell: &'static OnceLock<Regex>) -> &'static Regex {
 }
 
 pub fn clean(text: &str) -> String {
+    let text = &crate::secret::sanitize(text);
     static PUA: OnceLock<Regex> = OnceLock::new();
     static BR: OnceLock<Regex> = OnceLock::new();
     static BUB: OnceLock<Regex> = OnceLock::new();
@@ -172,7 +174,7 @@ fn poll_inner() -> Result<Value, String> {
     let seq = c.get("seq").cloned().unwrap_or(json!(0));
     let (st, d) = api::call("GET", &format!("/api/rooms/{rid}/history/delta?after_seq={}", num_str(&seq)), None, Some(&jwt()?), &[]);
     if st != 200 {
-        return Ok(json!({"error": format!("delta {st}"), "detail": d.to_string().chars().take(200).collect::<String>()}));
+        return Ok(json!({"error": format!("delta {st}"), "detail": crate::secret::scrub(&d.to_string().chars().take(200).collect::<String>())}));
     }
     let items: Vec<Value> = d.get("items").or(d.get("messages")).and_then(Value::as_array).cloned().unwrap_or_default();
     let recent = ledger(60);
@@ -282,6 +284,11 @@ pub fn snapshot(extra: Option<Value>) -> Value {
 }
 
 pub fn send(text: &str, source: &str) -> Value {
+    send_as(text, source, None)
+}
+
+/// 보내되 원장에는 `ledger_text`로 남긴다(인증번호 답처럼 값을 남기면 안 되는 경우).
+pub fn send_as(text: &str, source: &str, ledger_text: Option<&str>) -> Value {
     let rid = match room() {
         Ok(r) => r,
         Err(e) => return json!({"sent": false, "error": e}),
@@ -295,7 +302,7 @@ pub fn send(text: &str, source: &str) -> Value {
         Err(e) => return json!({"sent": false, "error": e}),
     };
     let (st, _) = api::call("POST", &format!("/api/rooms/{rid}/messages"), Some(&json!({"text": text, "client_msg_id": cid})), Some(&token), &[]);
-    append(&[json!({"kind": "sent", "role": "user", "text": text, "client_msg_id": cid, "source": source,
+    append(&[json!({"kind": "sent", "role": "user", "text": ledger_text.unwrap_or(text), "client_msg_id": cid, "source": source,
                     "at": now(), "seq": null, "ok": st == 200})]);
     json!({"sent": st == 200, "status": st, "client_msg_id": cid})
 }
@@ -354,6 +361,8 @@ fn kind_is(e: &Value, ks: &[&str]) -> bool {
 
 /// 마지막 명령 뒤 피클 답을 기다린다. 아직 일하는 중이면 SLICE씩 스스로 연장해 MAX_WAIT까지 기다린다.
 pub fn wait(timeout: u64, quiet: f64) -> Value {
+    // 시험용 상한(OHEASY_WAIT_CAP 초): 자동 연장까지 포함해 이 시간을 넘기지 않는다
+    let cap = std::env::var("OHEASY_WAIT_CAP").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(MAX_WAIT).min(MAX_WAIT);
     let start = now();
     let mut limit = timeout.max(1);
     let entries = ledger(400);
@@ -385,8 +394,8 @@ pub fn wait(timeout: u64, quiet: f64) -> Value {
         }
         let elapsed = now() - start;
         if elapsed >= limit as f64 {
-            if working && limit < MAX_WAIT {
-                limit = (limit + SLICE).min(MAX_WAIT); // 아직 일하는 중 — 자동 연장
+            if working && limit < cap {
+                limit = (limit + SLICE).min(cap); // 아직 일하는 중 — 자동 연장
             } else {
                 break None;
             }
@@ -431,6 +440,12 @@ pub fn late_replies() -> Vec<Value> {
         return vec![];
     }
     got.into_iter().filter(|e| kind_is(e, &["reply", "card"])).collect()
+}
+
+/// 아직 답을 기다리는 가장 최근 카드.
+pub fn open_card() -> Option<Value> {
+    let snap = snapshot(None);
+    snap["entries"].as_array()?.iter().rev().find(|e| is_open_card(e)).cloned()
 }
 
 pub fn ack_late() {

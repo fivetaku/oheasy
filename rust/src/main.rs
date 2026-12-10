@@ -5,6 +5,7 @@ mod api;
 mod core;
 mod fsutil;
 mod handler;
+mod secret;
 
 use serde_json::{json, Value};
 use std::io::Write;
@@ -30,9 +31,10 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
 const LOGIN_NEXT: &str = "로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 (기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고, 앱 열기 확인 창이 뜨면 허용해 주세요'만 말한다. 로그인되면 하려던 일을 이어서 한다.";
 const NEEDS_LOGIN: &[&str] = &["send", "ask", "wait", "answer", "poll"];
 
+/// 모든 출력은 한 줄 JSON. 나가기 전에 토큰·쿠키 모양의 값을 가린다.
 fn out(v: Value) {
     let mut o = std::io::stdout().lock();
-    let _ = writeln!(o, "{v}");
+    let _ = writeln!(o, "{}", secret::scrub_tokens(&v.to_string()));
 }
 
 fn logged_in() -> bool {
@@ -135,7 +137,11 @@ fn main() {
             if args.is_empty() {
                 return out(json!({"error": "번호나 답할 텍스트가 필요합니다"}));
             }
-            out(core::send(&args.join(" "), "claude"))
+            let text = args.join(" ");
+            let card = core::open_card();
+            let otp = card.as_ref().map_or(false, |c| matches!(c.get("card_kind").and_then(Value::as_str), Some("otp" | "login" | "code")));
+            let masked = format!("otp_answer(len={})", text.chars().count());
+            out(core::send_as(&text, "claude", otp.then_some(masked.as_str())))
         }
         "poll" => {
             let r = core::poll();
