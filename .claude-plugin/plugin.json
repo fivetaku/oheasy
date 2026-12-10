@@ -1,6 +1,6 @@
 {
   "name": "oheasy",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Use your Pickle AI assistant from Claude Code: Claude interviews you for the missing details, sends the task to Pickle, and keeps the conversation in a messenger-style side pane.",
   "author": { "name": "fivetaku", "url": "https://github.com/fivetaku" },
   "homepage": "https://github.com/fivetaku/oheasy",

@@ -131,6 +131,7 @@
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI (mod 패널을 지원하는 빌드)
 - macOS, Windows, 리눅스. Python은 필요 없습니다. 처음 쓸 때 작은 실행 파일을 받아 쓰고, 받을 수 없으면 Python 3로 대체합니다.
+- [브라우저로 보기]는 Node.js 18 이상이 필요합니다(Windows 포함).
 - 피클 계정 (카카오 또는 문자 가입)
 
 ---

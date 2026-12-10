@@ -131,6 +131,7 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 
 - [Claude Code](https://docs.anthropic.com/claude-code) CLI (a build that supports mod panels)
 - macOS, Windows, or Linux. No Python needed: the plugin downloads a small native binary on first use (falls back to Python 3 if it cannot).
+- The [Open in browser] view needs Node.js 18+ (Windows included).
 - A Pickle account (Kakao or phone-number signup)
 
 ---

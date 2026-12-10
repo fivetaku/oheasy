@@ -1,6 +1,6 @@
 [package]
 name = "oheasy"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 description = "Hand tasks to your Pickle AI assistant from Claude Code (oheasy CLI)"
 license = "MIT"
