@@ -143,6 +143,8 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 
 oheasy can also hand tasks to Meta's personal agent **Muse** (`muse.ai`). Add `--to muse` to any command: `oheasy ask --to muse "…"`, `oheasy wait --to muse`, `oheasy answer --to muse 1`. The panel and `oheasy view` merge Pickle and Muse messages in time order and show who said what.
 
+- **Pick the recipient in the panel** — the `받는 곳 ⇄` (recipient) button next to the input switches between Pickle and Muse; card buttons answer the bot that sent the card.
+- **Files Muse makes** — videos, images and documents show up with a `[받아서 열기]` (download & open) button. From the CLI: `oheasy fetch --to muse <sandbox://workspace/…>` (saved to `~/Downloads/oheasy` by default).
 - **Login without pasting** — macOS reads your existing muse.ai login from Chromium-family browsers (Chrome, Arc, Comet, Aside, Brave, Edge) or Firefox; the first time, macOS asks once whether `security` may read that browser's "Safe Storage" key — choose *Always Allow*. Windows opens a small WebView2 login window (Chrome/Edge cookies there are app-bound and cannot be read). If neither works, paste the muse.ai `Cookie` line into `oheasy login --to muse --cookie-stdin`.
 - **Muse approvals become cards.** When Muse asks for permission (send an email, book, pay), the request appears as a card with Muse's own options.
 - **Server key pinning.** oheasy remembers the Muse gateway's encryption key per VM. Muse VMs regenerate it when they wake up, so a changed key is re-pinned and logged; for 10 minutes after a change, approval decisions need your confirmation. Set `OHEASY_MUSE_STRICT_PIN=1` to stop instead.

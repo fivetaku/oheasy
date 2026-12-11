@@ -109,6 +109,8 @@ pub mod routes {
     pub const APPROVALS: Route = Route { service: ServiceType::Sentinel, verb: "GET", path: "/approvals" };
     /// 승인 결정(egress.approval.decide, sentinel)
     pub const APPROVAL_DECIDE: Route = Route { service: ServiceType::Sentinel, verb: "POST", path: "/approvals/{approval_id}/decide" };
+    /// 에이전트가 만든 파일(`sandbox://workspace/<p>`) 내려받기. 뒤에 퍼센트 인코딩한 경로가 붙는다
+    pub const MEDIA_RAW: Route = Route { service: ServiceType::Daemon, verb: "GET", path: "/media/raw/workspace/" };
     /// 헬스
     pub const HEALTHZ: Route = Route { service: ServiceType::Daemon, verb: "GET", path: "/healthz" };
 }

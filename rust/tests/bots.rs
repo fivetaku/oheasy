@@ -102,3 +102,22 @@ fn pickle_answer_choice_and_ack_late() {
     assert_eq!(h.json(&m.base, &["answer", "1"])["sent"], true);
     assert_eq!(h.json(&m.base, &["ack-late"])["acked"], true);
 }
+
+/// 0.6.1: 패널의 --to 없는 poll은 피클을 받고, 뮤즈 원장까지 합친 보기를 돌려준다(뮤즈 미로그인이면 뮤즈는 받지 않음).
+#[test]
+fn poll_without_to_merges_all_bots() {
+    let m = Mock::start(pickle_route(json!([])));
+    let h = Home::new("bots-pollall");
+    h.plant_session(3600.0);
+    let t = now();
+    write_ledger(&h.dir.join("ledger.jsonl"), &[json!({"kind": "reply", "role": "assistant", "text": "피클 답", "at": t - 20.0, "seq": 11})]);
+    write_ledger(&h.dir.join("bots/muse/ledger.jsonl"), &[json!({"bot": "muse", "kind": "reply", "role": "assistant", "text": "뮤즈 답", "at": t - 10.0, "seq": 5})]);
+    let v = h.json(&m.base, &["poll"]);
+    let texts: Vec<&str> = v["entries"].as_array().unwrap().iter().filter_map(|e| e["text"].as_str()).collect();
+    assert_eq!(texts, ["피클 답", "뮤즈 답"], "{v}");
+    assert!(v.get("error").is_none(), "{v}");
+    assert!(m.count(|r| r.path.contains("/history/delta")) >= 1, "피클은 받아야 한다");
+    // --to pickle poll은 예전처럼 피클만
+    let p = h.json(&m.base, &["--to", "pickle", "poll"]);
+    assert!(p["entries"].as_array().unwrap().iter().all(|e| e["bot"] == "pickle"), "{p}");
+}

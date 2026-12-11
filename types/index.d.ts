@@ -11,11 +11,13 @@ export type Entry = {
   options?: string[]
   service?: string | null
   ok?: boolean
+  id?: string | null
+  files?: { kind: string; label: string; mime?: string | null; uri: string }[]
 }
 export type Feed = { entries: Entry[]; error: string | null; updatedAt: number; busy: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    oheasy: { feed: Shaped<Feed>; draft: Shaped<string>; active: Shaped<boolean>; paneCols: Shaped<number>; top: Shaped<number> }
+    oheasy: { feed: Shaped<Feed>; draft: Shaped<string>; active: Shaped<boolean>; paneCols: Shaped<number>; top: Shaped<number>; target: Shaped<string> }
   }
 }

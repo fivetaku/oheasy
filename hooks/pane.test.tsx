@@ -198,3 +198,79 @@ test('confirm gate: 선택형 카드는 묻지 않고 그대로 실행한다', a
   const bash = h.seen.filter(s => s.tool === 'Bash')
   expect(bash[bash.length - 1].command).toBe('/p/bin/oheasy answer 2')
 })
+
+// 0.6.1: 여러 봇 패널 — 피클과 뮤즈가 섞인 원장
+const mixed = [
+  { bot: 'pickle', kind: 'sent', role: 'user', text: '식당 찾아줘', source: 'claude', at: 1796000000, seq: null },
+  { bot: 'pickle', kind: 'reply', role: 'assistant', text: '을지로 식당 3곳', at: 1796000060, seq: 11 },
+  { bot: 'muse', kind: 'sent', role: 'user', text: '크리스마스 영상 만들어 줘', source: 'claude', at: 1796000120, seq: null },
+  { bot: 'muse', kind: 'reply', role: 'assistant', text: '완성했어요.', at: 1796000150, seq: 21,
+    files: [{ kind: 'video', label: 'xmas.mp4', mime: 'video/mp4', uri: 'sandbox://workspace/imagine_media/xmas.mp4' }] },
+  { bot: 'muse', kind: 'card', role: 'approval', card_kind: 'approval', state: 'pending', text: '메일을 보내도 될까요?',
+    options: ['이번만 허용', '거절'], at: 1796000180, id: 'ap1', seq: null },
+]
+
+async function bootMulti($: any, on: any, runs: string[][]) {
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/p' } }))
+  on('process.run', (_: any, e: any) => {
+    const argv: string[] = e.argv ?? []
+    runs.push(argv.slice(1))
+    if (argv.includes('answer-check')) return { value: { exitCode: 0, stdout: JSON.stringify({ gated: false }), stderr: '' } }
+    if (argv.includes('fetch')) return { value: { exitCode: 0, stdout: JSON.stringify({ saved: '/tmp/xmas.mp4' }), stderr: '' } }
+    return { value: { exitCode: 0, stdout: JSON.stringify({ entries: mixed, at: 1796000200, new: 0 }), stderr: '' } }
+  })
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Skill', skill: 'oheasy:oheasy' })
+}
+
+test('multi-bot: 4초 폴링 뒤에도 피클과 뮤즈가 함께 보이고 보낸 말풍선에 받는 봇이 붙는다', async ($, on) => {
+  const runs: string[][] = []
+  const clock = mock.clock(on)
+  await bootMulti($, on, runs)
+  await clock.advance(4100)
+  expect(runs.some(a => a.length === 1 && a[0] === 'poll')).toBe(true) // --to 없는 poll = 모든 봇
+  const ui = await $.ui.mount(pane(0, 80))
+  expect(await ui.find({ type: 'Text', text: /을지로 식당/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /완성했어요/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Claude → 뮤즈/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /뮤즈 · 승인 요청/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('multi-bot: 뮤즈 카드 버튼은 뮤즈에게 answer로 답한다', async ($, on) => {
+  const runs: string[][] = []
+  await bootMulti($, on, runs)
+  const ui = await $.ui.mount(pane(0, 80))
+  await ui.press({ key: 'o4-0' })
+  expect(runs.some(a => a.join(' ') === '--to muse answer 1')).toBe(true)
+  expect(runs.some(a => a.includes('send'))).toBe(false)
+  await ui.unmount()
+})
+
+test('multi-bot: 파일 버튼은 뮤즈에서 내려받아 연다', async ($, on) => {
+  const runs: string[][] = []
+  await bootMulti($, on, runs)
+  const ui = await $.ui.mount(pane(0, 80))
+  await ui.press({ key: 'f3-0' })
+  expect(runs.some(a => a.join(' ') === '--to muse fetch sandbox://workspace/imagine_media/xmas.mp4')).toBe(true)
+  await ui.unmount()
+})
+
+test('multi-bot: 입력창은 "에이전트에게 보내기"이고 받는 곳을 바꾸면 그 봇에게 보낸다', async ($, on) => {
+  const runs: string[][] = []
+  on('clock.every', () => ({ value: undefined }))
+  await bootMulti($, on, runs)
+  const ui = await $.ui.mount(pane(0, 80))
+  expect((await ui.find({ type: 'Input' }))?.props?.placeholder).toBe('에이전트에게 보내기')
+  expect((await ui.find({ key: 'to' }))?.text).toMatch(/받는 곳: 피클/)
+  await ui.press({ key: 'to' })
+  await ui.input({ key: 'say', text: '안녕' })
+  await ui.press({ key: 'send' })
+  expect(runs.some(a => a.join(' ') === '--to muse send 안녕 --from pane')).toBe(true)
+  await ui.unmount()
+})

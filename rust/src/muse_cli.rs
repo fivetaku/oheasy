@@ -341,6 +341,95 @@ fn payload_text(ev: &Value) -> String {
     strip_iso(t)
 }
 
+/// 답에 딸린 파일(영상·이미지·문서). 에이전트 작업 폴더(`sandbox://workspace/`) 안의 것만 싣는다. 출처 링크(citation)는 뺀다.
+pub fn resources(ev: &Value) -> Vec<Value> {
+    let list = ev.get("resources").or_else(|| ev.get("payload").and_then(|p| p.get("resources"))).and_then(Value::as_array).cloned().unwrap_or_default();
+    list.iter()
+        .filter(|r| r.get("kind").and_then(Value::as_str) != Some("citation"))
+        .filter_map(|r| {
+            let uri = r.get("uri").and_then(Value::as_str)?;
+            workspace_path(uri)?;
+            Some(json!({"kind": r.get("kind").and_then(Value::as_str).unwrap_or("file"),
+                        "label": crate::secret::sanitize(r.get("label").and_then(Value::as_str).unwrap_or("")),
+                        "mime": r.get("mime_type").and_then(Value::as_str), "uri": uri}))
+        })
+        .collect()
+}
+
+/// `sandbox://workspace/a/b.mp4` → `a/b.mp4`. 상위 경로(..)·절대 경로·제어 문자는 거절한다.
+pub fn workspace_path(uri: &str) -> Option<String> {
+    let rel = uri.strip_prefix("sandbox://workspace/").or_else(|| uri.strip_prefix("workspace/"))?;
+    let ok = !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && rel.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+        && !rel.chars().any(|c| c.is_control());
+    ok.then(|| rel.to_string())
+}
+
+/// 뮤즈 작업 폴더의 파일을 게이트웨이로 내려받아 `out`(기본 ~/Downloads/oheasy) 아래에 저장한다.
+pub fn fetch(uri: &str, out: Option<std::path::PathBuf>) -> Value {
+    let Some(rel) = workspace_path(uri) else {
+        return json!({"error": "bad_uri", "detail": "sandbox://workspace/ 아래 파일만 받을 수 있다", "bot": "muse"});
+    };
+    let (mut gw, _) = match connect() {
+        Ok(g) => g,
+        Err(e) => return err(&e),
+    };
+    let path = format!("{}{}", routes::MEDIA_RAW.path, rel.split('/').map(muse::encode_segment).collect::<Vec<_>>().join("/"));
+    let deadline = now() + 40.0;
+    let mut woke = false;
+    let got = loop {
+        match gw.request(routes::MEDIA_RAW.service, routes::MEDIA_RAW.verb, &path, &[], &[], Duration::from_secs(120)) {
+            Ok((st, h, body)) if (st == 502 || st == 503) && now() < deadline => {
+                let _ = (h, body);
+                if !woke {
+                    woke = true;
+                    if let Ok(s) = session() {
+                        let _ = auth::Client::from_env().wake(&s.cookie, &s.access_token, &s.vm_id, 0);
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            other => break other,
+        }
+    };
+    gw.close();
+    let (st, headers, body) = match got {
+        Ok(r) => r,
+        Err(e) => return err(&e),
+    };
+    if st != 200 {
+        return json!({"error": "fetch_failed", "status": st, "bot": "muse"});
+    }
+    let dir = out.unwrap_or_else(|| {
+        let base = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from).unwrap_or_else(|| ".".into());
+        base.join("Downloads").join("oheasy")
+    });
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return json!({"error": "save_failed", "detail": e.to_string()});
+    }
+    // 파일 이름은 마지막 조각만, 안전한 글자만 남긴다. 같은 이름이 있으면 번호를 붙인다
+    let raw = rel.rsplit('/').next().unwrap_or("file");
+    let name: String = raw.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+    let name = if name.trim_matches('.').is_empty() { "file".to_string() } else { name };
+    let mut dest = dir.join(&name);
+    let mut n = 1;
+    while dest.exists() {
+        let (stem, ext) = match name.rsplit_once('.') {
+            Some((a, b)) => (a.to_string(), format!(".{b}")),
+            None => (name.clone(), String::new()),
+        };
+        dest = dir.join(format!("{stem}-{n}{ext}"));
+        n += 1;
+    }
+    if let Err(e) = std::fs::write(&dest, &body) {
+        return json!({"error": "save_failed", "detail": e.to_string()});
+    }
+    let mime = headers.iter().find(|(k, _)| k == "content-type").map(|(_, v)| v.clone());
+    json!({"saved": dest.to_string_lossy(), "bytes": body.len(), "mime": mime, "bot": "muse"})
+}
+
 fn field<'a>(ev: &'a Value, k: &str) -> Option<&'a Value> {
     ev.get("payload").and_then(|p| p.get(k)).filter(|v| !v.is_null()).or_else(|| ev.get(k).filter(|v| !v.is_null()))
 }
@@ -384,6 +473,10 @@ fn history(gw: &mut muse::Gateway, limit: u32) -> Result<Vec<Value>, MuseError> 
         eprintln!("oheasy[muse-debug] ok={} result_type={} result_keys={rkeys:?} last_event_keys={first:?} payload_keys={pk:?}", v["ok"], if r.is_array() { "array" } else if r.is_object() { "object" } else { "other" });
         let evs = v.get("chat_events").and_then(Value::as_array).map(|a| a.iter().map(|e| format!("{}#{}", e.get("event_name").and_then(Value::as_str).unwrap_or("?"), e.get("seq").map(|x| x.to_string()).unwrap_or_default())).collect::<Vec<_>>()).unwrap_or_default();
         eprintln!("oheasy[muse-debug] history status={st} keys={keys:?} events={evs:?} type={}", if v.is_null() { "null" } else if v.is_array() { "array" } else { "object" });
+    }
+    if let Ok(dump) = std::env::var("OHEASY_MUSE_DUMP") {
+        // 진단: 이력 원문을 비밀값을 가린 채 0600 파일로 남긴다
+        let _ = write_private(std::path::Path::new(&dump), &json!({"v": crate::secret::scrub_value(&v)}));
     }
     if st != 200 {
         return Err(MuseError::new("protocol", format!("chat.history {st}")));
@@ -464,9 +557,17 @@ pub fn poll() -> Result<Value, String> {
                 continue; // 오이지가 보낸 명령의 에코
             }
             new.push(json!({"kind": "sent", "role": "user", "text": text, "source": "app", "at": ev_at(ev), "seq": ev_seq(ev), "id": mid}));
-        } else if !text.trim().is_empty() {
+        } else {
+            let files = resources(ev);
+            if text.trim().is_empty() && files.is_empty() {
+                continue;
+            }
             let role = if kind == "push" { "notice" } else { "assistant" };
-            new.push(json!({"kind": "reply", "role": role, "text": text, "at": ev_at(ev), "seq": ev_seq(ev), "id": mid}));
+            let mut e = json!({"kind": "reply", "role": role, "text": text, "at": ev_at(ev), "seq": ev_seq(ev), "id": mid});
+            if !files.is_empty() {
+                e["files"] = json!(files);
+            }
+            new.push(e);
         }
     }
     // 승인 요청은 채팅이 아니라 sentinel에서 따로 본다(응답이 커서 몇 초마다만)
@@ -636,6 +737,22 @@ mod flow_tests {
             p["status"] = json!(s);
         }
         json!({"seq": seq, "event_name": name, "occurred_at_ms": (now() * 1000.0), "message_id": mid, "payload": p})
+    }
+
+    #[test]
+    fn workspace_files_only() {
+        assert_eq!(workspace_path("sandbox://workspace/imagine_media/a.mp4").as_deref(), Some("imagine_media/a.mp4"));
+        for bad in ["sandbox://workspace/../etc/passwd", "sandbox://workspace//x", "https://x.com/a.mp4", "sandbox://workspace/a\\b", "sandbox://workspace/a/./b", "sandbox://workspace/"] {
+            assert!(workspace_path(bad).is_none(), "{bad}");
+        }
+        let ev = json!({"resources": [
+            {"kind": "citation", "label": "w", "uri": "https://weather.com"},
+            {"kind": "video", "label": "x\u{202e}.mp4", "mime_type": "video/mp4", "uri": "sandbox://workspace/m/x.mp4"},
+            {"kind": "file", "label": "bad", "uri": "sandbox://workspace/../y"}]});
+        let f = resources(&ev);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0]["uri"], "sandbox://workspace/m/x.mp4");
+        assert!(!f[0]["label"].as_str().unwrap().contains('\u{202e}'));
     }
 
     #[test]

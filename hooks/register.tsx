@@ -15,6 +15,9 @@ const draft = atom({ plugin: 'oheasy', key: 'draft' } as const, '', { shape: 'dr
 
 const paneCols = atom({ plugin: 'oheasy', key: 'paneCols' } as const, 0, { shape: 'cols-1' })
 
+// 입력창에서 보낼 봇
+const target = atom({ plugin: 'oheasy', key: 'target' } as const, 'pickle', { shape: 'target-1' })
+
 const active = atom({ plugin: 'oheasy', key: 'active' } as const, false, { shape: 'active-1' })
 
 // 메시지 창의 맨 윗줄. -1이면 맨 아래를 따라간다(새 메시지가 오면 같이 내려감)
@@ -30,10 +33,13 @@ const CARD_LABEL: Record<string, string> = {
   card: '확인 요청',
   otp: '인증번호 요청',
   login: '로그인 요청',
+  approval: '승인 요청',
 }
 
 const BOT_LABEL: Record<string, string> = { pickle: '피클', muse: '뮤즈' }
 const botName = (b?: string) => BOT_LABEL[b ?? 'pickle'] ?? String(b)
+const BOTS = Object.keys(BOT_LABEL)
+const FILE_ICON: Record<string, string> = { video: '🎬', image: '🖼', audio: '🔊' }
 
 function clock(at?: number | null): string {
   if (!at) return ''
@@ -171,7 +177,8 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
   if (polling) return
   polling = true
   try {
-    const ran = await $.process.run([...(await cli($)), cmd], { timeoutMs: 25000 })
+    // --to 없이 부르면 로그인된 봇을 모두 받아 합친 보기가 온다(뮤즈는 VM이 깨어나는 동안 길게 걸릴 수 있다)
+    const ran = await $.process.run([...(await cli($)), cmd], { timeoutMs: 60000 })
     if (ran.exitCode !== 0) {
       await update($, feed, f => ({ ...f, error: (ran.stderr || ran.stdout || 'poll failed').slice(-200) }))
       return
@@ -186,7 +193,7 @@ async function refresh($: any, cmd: 'poll' | 'view' = 'poll') {
     if ((data.new ?? 0) > 0) {
       const last = entries[entries.length - 1]
       if (entries.filter(isOpenCard).length > openBefore) $.ui.toast(`🥒 ${botName(entries.filter(isOpenCard).at(-1)?.bot)}이(가) 확인을 기다려요`)
-      else if (last && last.kind === 'reply') $.ui.toast('🥒 새 답이 도착했어요')
+      else if (last && last.kind === 'reply') $.ui.toast(`🥒 ${botName(last.bot)}의 새 답이 도착했어요`)
     }
   } catch (err) {
     await update($, feed, f => ({ ...f, error: String(err).slice(0, 200) }))
@@ -238,7 +245,7 @@ async function activate($: any) {
   if (!(await read($, active))) await update($, active, () => true)
   // 오이지를 부를 때마다 패널을 보장한다(닫았으면 다시 연다)
   const want = await read($, paneCols)
-  void $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', ...(want > 0 ? { columns: want } : {}) })
+  void $.ui.open({ id: PANE, title: '🥒 oheasy', ...(want > 0 ? { columns: want } : {}) })
   if (!ticking) {
     ticking = true
     $.clock.every(POLL_MS, () => refresh($))
@@ -250,7 +257,7 @@ async function activate($: any) {
 async function resizePane($: any, columns: number) {
   const want = Math.max(24, Math.round(columns))
   await update($, paneCols, () => want)
-  await $.ui.open({ id: PANE, title: '🥒 oheasy · 피클', columns: want })
+  await $.ui.open({ id: PANE, title: '🥒 oheasy', columns: want })
 }
 
 // 브라우저로 보기: 로컬 웹 화면(web/server.mjs)을 띄우고 기본 브라우저로 연다. 이미 떠 있으면 그 주소를 다시 연다
@@ -276,14 +283,57 @@ async function submitDraft($: any) {
 async function send($: any, text: string) {
   const t = text.trim()
   if (!t) return
+  const bot = await read($, target)
   await update($, feed, f => ({ ...f, busy: true }))
   try {
-    await $.process.run([...(await cli($)), 'send', t, '--from', 'pane'], { timeoutMs: 25000 })
+    await $.process.run([...(await cli($)), '--to', bot, 'send', t, '--from', 'pane'], { timeoutMs: 60000 })
   } finally {
     await update($, feed, f => ({ ...f, busy: false }))
     await refresh($, 'view')
     await scrollEnd($)
   }
+}
+
+// 입력창의 받는 봇을 다음 봇으로 바꾼다
+async function cycleTarget($: any) {
+  const cur = await read($, target)
+  await update($, target, () => BOTS[(BOTS.indexOf(cur) + 1) % BOTS.length])
+}
+
+// 카드 선택지 버튼: 그 카드를 보낸 봇에게 answer로 답한다. 확인이 필요한 카드면 여기서 사용자에게 한 번 묻는다
+async function answerCard($: any, bot: string, text: string) {
+  await update($, feed, f => ({ ...f, busy: true }))
+  try {
+    const chk = await cliJson($, ['answer-check', '--to', bot])
+    const args = ['--to', bot, 'answer']
+    if (chk.gated) {
+      const card = chk.card ?? {}
+      const q = `${botName(bot)}의 확인 요청에 답합니다.\n요청: ${narrow(String(card.text ?? '')).slice(0, 300)}\n보낼 답: ${text}\n이 답을 보낼까요?`
+      let choice = ''
+      try { choice = await $.ui.ask(q, { options: ['보내기', '보내지 않기'], header: '오이지 확인' }) } catch { choice = '' }
+      if (choice !== '보내기') return
+      const iss = await cliJson($, ['confirm-issue', '--to', bot, '--card', String(card.id ?? ''), '--answer', text])
+      if (!iss.confirm) { $.ui.toast('확인 토큰을 만들지 못해 답을 보내지 않았어요'); return }
+      args.push('--confirm', iss.confirm)
+    }
+    await $.process.run([...(await cli($)), ...args, text], { timeoutMs: 60000 })
+  } finally {
+    await update($, feed, f => ({ ...f, busy: false }))
+    await refresh($, 'view')
+  }
+}
+
+// 봇이 만든 파일을 내려받아 기본 앱으로 연다
+async function openFile($: any, bot: string, uri: string) {
+  $.ui.toast('파일을 내려받는 중…')
+  const r = await $.process.run([...(await cli($)), '--to', bot, 'fetch', uri], { timeoutMs: 180000 })
+  let v: any = {}
+  try { v = JSON.parse(String(r.stdout || '{}').trim()) } catch { v = {} }
+  if (!v.saved) { $.ui.toast(`파일을 받지 못했어요: ${String(v.error ?? r.stderr ?? '').slice(0, 100)}`); return }
+  const env = await $.process.hookEnv()
+  const win = /^win/i.test(String(env.OS ?? '')) || /\\/.test(String(v.saved))
+  try { await $.process.run(win ? ['cmd', '/c', 'start', '', v.saved] : ['open', v.saved], { timeoutMs: 15000 }) } catch {}
+  $.ui.toast(`받았어요: ${v.saved}`)
 }
 
 // Claude가 직접 건드리면 안 되는 오이지 내부: 확인 토큰 발급·보관 폴더, 비밀 보관소, 권한 정책
@@ -403,7 +453,7 @@ export const register: Register = on => {
       const k = `m${i}`
       if (m.kind === 'sent') {
         const who = m.source === 'pane' ? '나' : m.source === 'app' ? '앱' : 'Claude'
-        right(`${k}h`, `${who} ${clock(m.at)}`, undefined, true)
+        right(`${k}h`, `${who} → ${botName(m.bot)} ${clock(m.at)}`, undefined, true)
         bubble(k, m.text, 'cyan', 'r')
       } else if (m.kind === 'progress') {
         wrap(`... ${narrow(m.text)}`, listCols).forEach((l, j) => left(`${k}p${j}`, l, undefined, true))
@@ -414,12 +464,14 @@ export const register: Register = on => {
         bubble(k, m.text || label, open ? 'yellow' : 'gray', 'l', maxBubble)
         if (open) {
           ;(m.options ?? []).forEach((o, j) =>
-            row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => send($, String(j + 1))}>{`  ${j + 1}. ${narrow(o)}`.slice(0, listCols)}</Button></Box>))
+            row(`${k}o${j}`, <Box key={`${k}o${j}`} width={listCols}><Button key={`o${i}-${j}`} plain onPress={() => answerCard($, m.bot ?? 'pickle', String(j + 1))}>{`  ${j + 1}. ${narrow(o)}`.slice(0, listCols)}</Button></Box>))
           if (m.card_kind && m.card_kind !== 'choice') left(`${k}n`, `  ${botName(m.bot)} 앱에서 처리하거나 아래 입력창에 답하세요.`, undefined, true)
         } else left(`${k}s`, m.state === 'expired' ? '  (지난 요청 — 이미 지나간 확인이에요)' : `  (${m.state})`, undefined, true)
       } else {
         left(`${k}h`, `${botName(m.bot)} ${clock(m.at)}`, undefined, true)
-        bubble(k, m.text, 'green', 'l')
+        if (m.text) bubble(k, m.text, 'green', 'l')
+        ;(m.files ?? []).forEach((fl, j) =>
+          row(`${k}f${j}`, <Box key={`${k}f${j}`} width={listCols}><Button key={`f${i}-${j}`} plain onPress={() => openFile($, m.bot ?? 'pickle', fl.uri)}>{`  ${FILE_ICON[fl.kind] ?? '📎'} ${narrow(fl.label || fl.uri.split('/').pop() || '파일')} [받아서 열기]`.slice(0, listCols)}</Button></Box>))
       }
       left(`${k}g`, ' ')
     })
@@ -435,6 +487,7 @@ export const register: Register = on => {
     const view = lines.slice(t, t + height)
     const bar = scrollbar(total, height, t)
     const text = await read($, draft)
+    const to = await read($, target)
     const page = Math.max(1, height - 2)
 
     const barNode = (c: BarCell, i: number) => {
@@ -469,8 +522,9 @@ export const register: Register = on => {
         </Box>
         {f.error && <Text color="red">⚠ {f.error}</Text>}
         <Box key="composer" flexDirection="column" borderStyle="round" borderColor={f.busy ? 'gray' : 'cyan'} paddingX={1}>
-          <Input key="say" value={text} placeholder={f.busy ? '보내는 중…' : '피클에게 보내기'} submitLabel="" onInput={v => update($, draft, () => v)} onSubmit={v => submit($, v)} />
-          <Box justifyContent="flex-end">
+          <Input key="say" value={text} placeholder={f.busy ? '보내는 중…' : '에이전트에게 보내기'} submitLabel="" onInput={v => update($, draft, () => v)} onSubmit={v => submit($, v)} />
+          <Box justifyContent="space-between">
+            <Button key="to" plain onPress={() => cycleTarget($)}>{`받는 곳: ${botName(to)} ⇄`}</Button>
             <Button key="send" variant="primary" onPress={() => submitDraft($)}>send ⏎</Button>
           </Box>
         </Box>

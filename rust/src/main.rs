@@ -29,8 +29,9 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
   oheasy wait [초]                      마지막 명령 이후 답을 기다림(진행 중이면 10분씩 자동 연장, 최대 60분)
   oheasy ack-late                       늦은 답 알림을 처리했다고 표시(mod용)
   oheasy read [--late | <id>...]        봇 답 본문을 데이터 펜스로 감싸 읽기(늦은 답 알림은 --late)
+  oheasy fetch --to muse <sandbox://workspace/...> [--out 폴더]  뮤즈가 만든 파일 내려받기(기본 ~/Downloads/oheasy)
   oheasy answer <번호|텍스트>           승인·선택 카드에 답(번호는 선택지 번호)
-  oheasy view | poll                    원장 보기(모든 봇 합침) / 새 메시지 받고 보기 (mod 패널용)
+  oheasy view | poll                    원장 보기 / 새 메시지 받고 보기 (--to 없으면 로그인된 모든 봇 합침, mod 패널용)
   --to <pickle|muse>                    어느 봇과 주고받을지(기본 pickle). 모든 명령에 붙일 수 있다
   oheasy logout                         세션 폐기
   oheasy login --to muse [--cookie-stdin] 뮤즈 로그인(맥: 브라우저 쿠키, 윈도우: 로그인 창, 안 되면 Cookie 줄 붙여넣기)
@@ -40,7 +41,7 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
 모든 출력은 한 줄 JSON. 상태 파일: ~/.oheasy/ (session.json·ledger.jsonl·cursor.json, 0600).";
 
 const LOGIN_NEXT: &str = "로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 (기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고, 앱 열기 확인 창이 뜨면 허용해 주세요'만 말한다. 로그인되면 하려던 일을 이어서 한다.";
-const NEEDS_LOGIN: &[&str] = &["send", "ask", "wait", "answer", "poll"];
+const NEEDS_LOGIN: &[&str] = &["send", "ask", "wait", "answer", "poll", "fetch"];
 
 /// 모든 출력은 한 줄 JSON. 나가기 전에 토큰·쿠키 모양의 값을 가린다.
 fn out(v: Value) {
@@ -53,6 +54,48 @@ fn logged_in() -> bool {
         "pickle" => api::sess_path().exists() && core::jwt().is_ok(),
         b => bots::logged_in(b),
     }
+}
+
+/// 뮤즈처럼 접속이 무거운 봇은 이 간격(초)보다 자주 받지 않는다. 피클은 매번 받는다.
+fn poll_every(bot: &str) -> f64 {
+    if bot == "pickle" {
+        return 0.0;
+    }
+    std::env::var("OHEASY_POLL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0)
+}
+
+/// 패널 폴링: 로그인된 봇마다 새 메시지를 받고, 모든 봇을 합친 보기를 돌려준다.
+fn poll_all() -> Value {
+    let mut new = 0i64;
+    let mut errors = serde_json::Map::new();
+    for b in core::BOTS {
+        let r = core::with_bot(b, || {
+            if !logged_in() {
+                return None;
+            }
+            let stamp = core::bot_home().join("last_poll");
+            let last: f64 = std::fs::read_to_string(&stamp).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0.0);
+            if crate::fsutil::now() - last < poll_every(b) {
+                return None;
+            }
+            let _ = std::fs::create_dir_all(core::bot_home());
+            let _ = std::fs::write(&stamp, crate::fsutil::now().to_string());
+            Some(core::poll())
+        });
+        if let Some(v) = r {
+            new += v.get("new").and_then(Value::as_i64).unwrap_or(0);
+            if let Some(e) = v.get("error") {
+                errors.insert(b.to_string(), e.clone());
+            }
+        }
+    }
+    let mut extra = json!({"new": new});
+    if !errors.is_empty() {
+        // 한 봇의 오류가 다른 봇 보기를 막지 않게 따로 싣는다
+        extra["error"] = json!(errors.iter().map(|(b, e)| format!("{b}: {}", e.as_str().map(str::to_string).unwrap_or_else(|| e.to_string()))).collect::<Vec<_>>().join(" / "));
+        extra["errors"] = Value::Object(errors);
+    }
+    core::snapshot_all(Some(extra))
 }
 
 fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
@@ -110,6 +153,7 @@ fn login() {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let to_given = args.iter().any(|a| a == "--to");
     // --to <봇>: 어느 봇과 주고받을지(기본 pickle). 명령 앞뒤 어디에 와도 된다
     if let Some(b) = flag(&mut args, "--to") {
         if !core::BOTS.contains(&b.as_str()) {
@@ -119,6 +163,10 @@ fn main() {
         core::set_bot(&b);
     }
     let cmd = if args.is_empty() { "help".to_string() } else { args.remove(0) };
+    // --to 없는 poll은 패널용: 로그인된 봇을 모두 받아 합친 보기를 돌려준다
+    if cmd == "poll" && !to_given {
+        return out(poll_all());
+    }
     if NEEDS_LOGIN.contains(&cmd.as_str()) && !logged_in() {
         if core::bot() != "pickle" {
             return out(json!({"logged_in": false, "error": "login_required", "bot": core::bot(),
@@ -201,6 +249,14 @@ fn main() {
             let masked = format!("otp_answer(len={})", text.chars().count());
             out(core::send_as(&text, "claude", otp.then_some(masked.as_str())))
         }
+        "fetch" if core::bot() == "muse" => {
+            let dir = flag(&mut args, "--out").map(std::path::PathBuf::from);
+            match args.first() {
+                Some(u) => out(muse_cli::fetch(u, dir)),
+                None => out(json!({"error": "받을 파일 주소(sandbox://workspace/...)가 필요합니다"})),
+            }
+        }
+        "fetch" => out(json!({"error": "fetch는 지금 --to muse만 지원한다"})),
         "muse-pin-probe" if core::bot() == "muse" => out(muse_cli::pin_probe(args.first().and_then(|a| a.parse().ok()).unwrap_or(5))),
         "answer-check" => {
             // 패널 훅용: 지금 열린 카드에 답하려면 확인이 필요한가
