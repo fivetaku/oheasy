@@ -13,13 +13,27 @@ pub const MAX_WAIT: u64 = 3600;
 pub const SLICE: u64 = 600;
 
 /// 지원하는 봇. 피클은 0.5.3과 같은 자리(~/.oheasy/)를 그대로 쓰고, 다른 봇은 ~/.oheasy/bots/<봇>/를 쓴다.
-pub const BOTS: &[&str] = &["pickle", "muse"];
+pub const BOTS: &[&str] = &["pickle", "muse", "grok"];
 
 static BOT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 /// 이번 실행이 다루는 봇을 정한다(`--to`). 기본은 pickle.
 pub fn set_bot(b: &str) {
     *BOT.lock().unwrap() = b.to_string();
+}
+
+/// `--to`가 없을 때 쓸 기본 봇(`oheasy config default-to <봇>`). 설정이 없거나 이상하면 pickle.
+pub fn default_bot() -> String {
+    let c = read_json(&home().join("config.json"));
+    c.get("default_to").and_then(Value::as_str).filter(|b| BOTS.contains(b)).unwrap_or("pickle").to_string()
+}
+
+pub fn set_default_bot(b: &str) -> std::io::Result<()> {
+    let p = home().join("config.json");
+    let mut c = read_json(&p);
+    c["default_to"] = json!(b);
+    std::fs::create_dir_all(home())?;
+    write_private(&p, &c)
 }
 
 pub fn bot() -> String {

@@ -4,6 +4,7 @@
 mod api;
 mod bots;
 mod muse_cli;
+mod grok_cli;
 mod confirm;
 mod cookies;
 mod core;
@@ -32,15 +33,18 @@ const HELP: &str = "oheasy — Claude Code에서 피클에게 일을 시키고 �
   oheasy fetch --to muse <sandbox://workspace/...> [--out 폴더]  뮤즈가 만든 파일 내려받기(기본 ~/Downloads/oheasy)
   oheasy answer <번호|텍스트>           승인·선택 카드에 답(번호는 선택지 번호)
   oheasy view | poll                    원장 보기 / 새 메시지 받고 보기 (--to 없으면 로그인된 모든 봇 합침, mod 패널용)
-  --to <pickle|muse>                    어느 봇과 주고받을지(기본 pickle). 모든 명령에 붙일 수 있다
+  --to <pickle|muse|grok>               어느 봇과 주고받을지(기본 pickle). 모든 명령에 붙일 수 있다
+  oheasy config [default-to <봇>]       --to 없이 보낼 때 받는 기본 봇 보기·바꾸기(처음엔 pickle)
   oheasy logout                         세션 폐기
   oheasy login --to muse [--cookie-stdin] 뮤즈 로그인(맥: 브라우저 쿠키, 윈도우: 로그인 창, 안 되면 Cookie 줄 붙여넣기)
+  oheasy login --to grok [--bot 이름]   그록봇 연결(맥 Grok Bot 앱 로그인 필요, 보낼 봇 고르기 — 기본은 기본 창구)
   oheasy status --to muse [--deep]      뮤즈 로그인 상태(--deep: 인증·연결·서버 키·healthz까지 확인)
   oheasy version                        버전
 
 모든 출력은 한 줄 JSON. 상태 파일: ~/.oheasy/ (session.json·ledger.jsonl·cursor.json, 0600).";
 
 const LOGIN_NEXT: &str = "로그인이 필요하다. 사용자에게 터미널 명령을 시키지 말고 Claude가 `oheasy login`을 백그라운드로 실행한다 (기본 브라우저에 카카오 로그인이 열림). 사용자에게는 '브라우저에서 카카오 로그인을 누르고, 앱 열기 확인 창이 뜨면 허용해 주세요'만 말한다. 로그인되면 하려던 일을 이어서 한다.";
+const DEFAULT_TO_CMDS: &[&str] = &["send", "ask", "wait", "read", "answer", "answer-check", "confirm-issue", "fetch"];
 const NEEDS_LOGIN: &[&str] = &["send", "ask", "wait", "answer", "poll", "fetch"];
 
 /// 모든 출력은 한 줄 JSON. 나가기 전에 토큰·쿠키 모양의 값을 가린다.
@@ -106,6 +110,9 @@ fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
 }
 
 fn status() {
+    if core::bot() == "grok" {
+        return out(grok_cli::status());
+    }
     if core::bot() == "muse" {
         return out(muse_cli::status(std::env::args().any(|a| a == "--deep")));
     }
@@ -126,11 +133,15 @@ fn status() {
         "open_cards": open_cards, "home": fsutil::home(), "store": api::store_kind(),
         "waiting": core::waiting_path().exists(), "pending_reply": core::pending_cmd_path().exists(),
         "next": if ok { Value::Null } else { json!(LOGIN_NEXT) },
-        "engine": "rust", "version": env!("CARGO_PKG_VERSION"),
+        "default_to": core::default_bot(), "engine": "rust", "version": env!("CARGO_PKG_VERSION"),
     }));
 }
 
 fn login() {
+    if core::bot() == "grok" {
+        let mut a: Vec<String> = std::env::args().collect();
+        return out(grok_cli::login(flag(&mut a, "--bot")));
+    }
     if core::bot() == "muse" {
         let paste = std::env::args().any(|a| a == "--cookie-stdin").then(|| {
             let mut b = String::new();
@@ -163,6 +174,10 @@ fn main() {
         core::set_bot(&b);
     }
     let cmd = if args.is_empty() { "help".to_string() } else { args.remove(0) };
+    // --to가 없으면 주고받는 명령은 기본 봇으로 간다. 로그인·로그아웃·상태·합친 보기는 기본 봇과 상관없다(계정 명령은 --to를 명시)
+    if !to_given && DEFAULT_TO_CMDS.contains(&cmd.as_str()) {
+        core::set_bot(&core::default_bot());
+    }
     // --to 없는 poll은 패널용: 로그인된 봇을 모두 받아 합친 보기를 돌려준다
     if cmd == "poll" && !to_given {
         return out(poll_all());
@@ -176,6 +191,17 @@ fn main() {
     }
     match cmd.as_str() {
         "status" => status(),
+        "config" => match (args.first().map(String::as_str), args.get(1)) {
+            (Some("default-to"), Some(b)) if core::BOTS.contains(&b.as_str()) => match core::set_default_bot(b) {
+                Ok(()) => out(json!({"default_to": b})),
+                Err(e) => out(json!({"error": "save_failed", "detail": e.to_string()})),
+            },
+            (Some("default-to"), Some(b)) => {
+                out(json!({"error": "unknown_bot", "bot": b, "bots": core::BOTS}));
+                std::process::exit(2);
+            }
+            _ => out(json!({"default_to": core::default_bot(), "bots": core::BOTS})),
+        },
         "login" => login(),
         "login-phone" => match args.first() {
             Some(p) => out(json!({"sent": api::phone_start(p)})),
@@ -195,6 +221,10 @@ fn main() {
         "kakao-callback" => {
             // Windows URL 프로토콜 처리기 진입점: 브라우저가 kakao<키>://oauth?... 를 넘겨준다
             let _ = handler::callback(args.first().map(String::as_str).unwrap_or(""));
+        }
+        "logout" if core::bot() == "grok" => {
+            grok_cli::logout();
+            out(json!({"logged_out": true, "bot": "grok"}));
         }
         "logout" if core::bot() == "muse" => {
             muse_cli::logout();

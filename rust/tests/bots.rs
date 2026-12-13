@@ -72,7 +72,7 @@ fn unknown_bot_lists_supported() {
     let v: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(code, 2);
     assert_eq!(v["error"], "unknown_bot");
-    assert_eq!(v["bots"], json!(["pickle", "muse"]));
+    assert_eq!(v["bots"], json!(["pickle", "muse", "grok"]));
     assert_eq!(m.count(|_| true), 0);
 }
 
@@ -120,4 +120,26 @@ fn poll_without_to_merges_all_bots() {
     // --to pickle poll은 예전처럼 피클만
     let p = h.json(&m.base, &["--to", "pickle", "poll"]);
     assert!(p["entries"].as_array().unwrap().iter().all(|e| e["bot"] == "pickle"), "{p}");
+}
+
+/// 0.7: --to 없이 보내는 명령은 기본 봇으로 간다. 기본은 pickle, config로 바꾼다. 로그인·상태는 영향 없음.
+#[test]
+fn default_to_routes_send_but_not_login() {
+    let m = Mock::start(pickle_route(json!([])));
+    let h = Home::new("bots-default");
+    h.plant_session(3600.0);
+    assert_eq!(h.json(&m.base, &["config"])["default_to"], "pickle");
+    let bad = h.run(&m.base, &["config", "default-to", "nope"]);
+    assert_eq!(bad.0, 2, "{bad:?}");
+    assert_eq!(h.json(&m.base, &["config", "default-to", "muse"])["default_to"], "muse");
+    // 뮤즈는 로그인 안 돼 있으므로 --to 없는 send가 뮤즈 로그인 요구로 막혀야 한다(피클로 새지 않음)
+    let s = h.json(&m.base, &["send", "안녕"]);
+    assert_eq!(s["error"], "login_required", "{s}");
+    assert_eq!(s["bot"], "muse");
+    assert_eq!(m.count(|r| r.method == "POST" && r.path == "/api/rooms/room1/messages"), 0);
+    // 피클은 --to로 그대로 보낼 수 있다
+    assert_eq!(h.json(&m.base, &["--to", "pickle", "send", "고마워"])["sent"], true);
+    // status(--to 없음)는 피클 상태 + 기본 봇 표시
+    let st = h.json(&m.base, &["status"]);
+    assert_eq!(st["default_to"], "muse", "{st}");
 }

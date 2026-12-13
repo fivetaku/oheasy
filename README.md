@@ -94,8 +94,8 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 | Use-case library | Real cases across side gigs, shopping, travel, calls, work, daily life, family and monitoring, with ready-made instructions and pitfalls. Ask "what can Pickle do for me?" and get suggestions for your situation |
 | Messenger panel | Opens by itself when you call oheasy — your instructions and Pickle's replies as bubbles, with scrollbar and auto-scroll |
 | Send from anywhere | Talk to Claude, or type in the panel input (`send ⏎`) |
+| Multiple bots | Pickle, Muse, and Grok Bot in one panel; see [Using multiple bots](#using-multiple-bots--pickle-muse-and-grok-bot) |
 | Confirmation cards | Choices are asked and answered; approvals, payments and verification codes need your explicit confirmation in the panel |
-| Meta Muse (beta) | `--to muse` sends to Muse too; see [Meta Muse](#meta-muse-unofficial-beta) |
 | Login without a terminal | Kakao needs only browser clicks; phone-number accounts need only the number and code |
 
 ---
@@ -112,6 +112,7 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 
 - "Ask Pickle to ~", "have Pickle call ~", "use Pickle to book ~", "use Pickle to look up ~"
 - "Did Pickle reply?", "log in to Pickle", "oheasy"
+- "Ask Muse to ~", "have Grok Bot ~", "make Muse the default"
 - Korean works too: "피클한테 ~ 시켜", "피클 답 왔어?"
 
 ---
@@ -136,19 +137,86 @@ Pickle has no public API, so oheasy calls the same servers the Pickle app uses. 
 - macOS, Windows, or Linux. No Python needed: the plugin downloads a small native binary on first use (falls back to Python 3 if it cannot).
 - The [Open in browser] view needs Node.js 18+ (Windows included).
 - A Pickle account (Kakao or phone-number signup)
+- A muse.ai account to use Muse
+- The Grok Bot app for macOS (signed in) to use Grok Bot
 
 ---
 
-## Meta Muse (unofficial, beta)
+## Using multiple bots — Pickle, Muse, and Grok Bot
 
-oheasy can also hand tasks to Meta's personal agent **Muse** (`muse.ai`). Add `--to muse` to any command: `oheasy ask --to muse "…"`, `oheasy wait --to muse`, `oheasy answer --to muse 1`. The panel and `oheasy view` merge Pickle and Muse messages in time order and show who said what.
+Besides Pickle, oheasy can hand work directly to Meta's **Muse** (`muse.ai`) and to **Grok Bot** (the Grok Bot app). There is no room server or tunnel: Claude Code sends to each bot directly, receives the reply, and gathers everything in one panel.
 
-- **Pick the recipient in the panel** — the `받는 곳 ⇄` (recipient) button next to the input switches between Pickle and Muse; card buttons answer the bot that sent the card.
-- **Files Muse makes** — videos, images and documents show up with a `[받아서 열기]` (download & open) button. From the CLI: `oheasy fetch --to muse <sandbox://workspace/…>` (saved to `~/Downloads/oheasy` by default).
-- **Login without pasting** — macOS reads your existing muse.ai login from Chromium-family browsers (Chrome, Arc, Comet, Aside, Brave, Edge) or Firefox; the first time, macOS asks once whether `security` may read that browser's "Safe Storage" key — choose *Always Allow*. Windows opens a small WebView2 login window (Chrome/Edge cookies there are app-bound and cannot be read). If neither works, paste the muse.ai `Cookie` line into `oheasy login --to muse --cookie-stdin`.
-- **Muse approvals become cards.** When Muse asks for permission (send an email, book, pay), the request appears as a card with Muse's own options.
-- **Server key pinning.** oheasy remembers the Muse gateway's encryption key per VM. Muse VMs regenerate it when they wake up, so a changed key is re-pinned and logged; for 10 minutes after a change, approval decisions need your confirmation. Set `OHEASY_MUSE_STRICT_PIN=1` to stop instead.
-- **This is an unofficial reimplementation** of Muse's private protocol. Meta may change or block it at any time and your account may be restricted. Use your own account, for your own tasks, and never for bulk or automated messaging.
+### Connecting
+
+| Bot | Supported on | One-time setup |
+|-----|--------------|----------------|
+| Pickle | macOS, Windows, Linux | `/oheasy login`, then sign in with Kakao in the browser |
+| Muse | macOS, Windows | Sign in to muse.ai in your browser, then say "connect Muse". macOS reads your browser login; Windows opens a small login window |
+| Grok Bot | macOS | Sign in to the Grok Bot app, then say "connect Grok Bot". Messages go to the default bot among the bots in your account |
+
+On macOS, a dialog saying "security wants to access '… Safe Storage'" appears once. Choose *Always Allow* and it won't ask again. There is nothing to type in the terminal; Claude runs it for you.
+
+### Asking Claude
+
+Put the bot's name in your request and it goes to that bot.
+
+- "Ask Muse to make a 10-second vertical Christmas-mood video"
+- "Have Grok Bot sort this week's emails that need a reply"
+- "Switch Grok Bot to the research bot" (changes the recipient to another bot in your Grok Bot account, such as the assistant or the researcher)
+- "Send the same question to both Pickle and Muse and compare the answers"
+
+If you don't name a bot, the request goes to the **default bot**. Pickle is the default at first; say something like "make Muse the default from now on" to change it.
+
+### Using the panel
+
+When you call oheasy, a messenger panel opens beside the chat, and the conversations of every logged-in bot pile up together in time order.
+
+```
+                Claude → Muse 19:55
+                 ╭─────────────────────────╮
+                 │ Tell me Seoul's weather │
+                 ╰─────────────────────────╯
+Muse 19:55
+╭──────────────────────────────────────╮
+│ Seoul is cloudy today, high of 6 °C  │
+╰──────────────────────────────────────╯
+Muse 19:58
+  🎬 Christmas-mood video [받아서 열기]
+Grok Bot · approval request 20:01
+╭───────────────────────────────────────────╮
+│ Approval needed to edit a Mac Studio file │
+╰───────────────────────────────────────────╯
+╭ 에이전트에게 보내기 ─────────────╮
+│ 받는 곳: 뮤즈 ⇄          send ⏎ │
+╰──────────────────────────────────╯
+```
+
+- **Input box** — what you type here skips Claude and goes straight to the bot named in `받는 곳` (recipient). Each click on `받는 곳 ⇄` cycles Pickle → Muse → Grok Bot, and the panel opens with the default bot selected.
+- **Bubbles** — on the right, what you sent (labeled with sender and target bot, like `Claude → Muse`); on the left, the bot's replies.
+- **Card buttons** — when a bot offers choices, numbered buttons appear, and clicking one answers the bot that sent that card. Risky answers such as payment or sending get an extra confirmation dialog. Grok Bot app approvals are handled in the Grok Bot app.
+- **[받아서 열기]** (download & open) — downloads a video, image, or document the bot made and opens it in the default app. Files are saved to `~/Downloads/oheasy`.
+- **[브라우저로 보기]** (view in browser) — shows the same conversation larger in a browser window.
+
+Muse is heavy to connect to, so it is checked for new replies every 20 seconds; Pickle and Grok Bot are checked every 4 seconds. If a reply arrives after Claude has stopped waiting, a notification wakes Claude to sort it out.
+
+### Command summary
+
+These are commands Claude runs for you. You don't need to type them, but they show what is happening.
+
+| Command | What it does |
+|---------|--------------|
+| `oheasy ask --to <bot> "<task>"` | Send and wait for the reply |
+| `oheasy wait --to <bot>` · `read --to <bot> --late` | Keep waiting · read a late reply |
+| `oheasy answer --to <bot> <number>` | Answer a confirmation card |
+| `oheasy fetch --to muse <file address>` | Download a file Muse made |
+| `oheasy login --to <bot>` · `status --to <bot>` | Connect · check status (for Grok Bot, pick the bot with `--bot <name>`) |
+| `oheasy config default-to <bot>` | Change the default bot (`<bot>` is `pickle`, `muse`, or `grok`) |
+
+### Notes per bot
+
+- **Muse** — a Muse VM goes idle and, when it wakes, the first request takes tens of seconds and the server's encryption key is regenerated. oheasy remembers the key per VM, re-pins it when it changes, and logs the change. For 10 minutes after a change, approval answers ask for one more confirmation.
+- **Grok Bot** — uses the login saved by the Grok Bot app. If you leave the app closed for a long time the login can expire, so open the app once if you get an error. It works on macOS only for now.
+- **These are unofficial connections.** Both Muse and Grok Bot use unpublished internal communication, so the services can change or block it at any time and your account may be restricted. Use your own account for your own purposes, and never for bulk or automated repeat sending.
 
 ---
 

@@ -34,9 +34,10 @@ const CARD_LABEL: Record<string, string> = {
   otp: '인증번호 요청',
   login: '로그인 요청',
   approval: '승인 요청',
+  app_approval: '승인 요청',
 }
 
-const BOT_LABEL: Record<string, string> = { pickle: '피클', muse: '뮤즈' }
+const BOT_LABEL: Record<string, string> = { pickle: '피클', muse: '뮤즈', grok: '그록봇' }
 const botName = (b?: string) => BOT_LABEL[b ?? 'pickle'] ?? String(b)
 const BOTS = Object.keys(BOT_LABEL)
 const FILE_ICON: Record<string, string> = { video: '🎬', image: '🖼', audio: '🔊' }
@@ -249,6 +250,11 @@ async function activate($: any) {
   if (!ticking) {
     ticking = true
     $.clock.every(POLL_MS, () => refresh($))
+    // 입력창 받는 곳은 기본 봇(oheasy config default-to)으로 시작한다
+    try {
+      const c = await cliJson($, ['config'])
+      if (c.default_to && BOTS.includes(c.default_to)) await update($, target, () => c.default_to)
+    } catch {}
     await refresh($, 'view')
   }
 }

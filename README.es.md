@@ -94,6 +94,7 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 | Biblioteca de casos de uso | Casos reales de trabajos extra, compras, viajes, llamadas, trabajo, vida diaria, familia y monitoreo, con instrucciones listas y precauciones. Pregunta "¿qué puede hacer Pickle por mí?" y recibe sugerencias para tu situación |
 | Panel de mensajería | Se abre solo al llamar a oheasy — tus instrucciones y las respuestas de Pickle como burbujas, con barra de desplazamiento y desplazamiento automático |
 | Enviar desde cualquier sitio | Hablarle a Claude o escribir directamente en el campo del panel (`send ⏎`) |
+| Varios bots | Pickle, Muse y Grok Bot en un solo panel — [Usar varios bots](#usar-varios-bots--pickle-muse-y-grok-bot) |
 | Gestión de tarjetas de confirmación | Las opciones se preguntan y se responden; pagos, inicios de sesión y códigos de verificación pasan a ti |
 | Inicio de sesión sin terminal | Con Kakao solo hay que hacer clic en el navegador; con cuentas por teléfono, solo el número y el código |
 
@@ -111,7 +112,8 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 
 - "Pídele a Pickle que ~", "que Pickle llame a ~", "usa Pickle para reservar ~", "usa Pickle para averiguar ~"
 - "¿Ya respondió Pickle?", "inicia sesión en Pickle", "oheasy"
-- En coreano también funciona: "피클한테 ~ 시켜", "피클 답 왔어?"
+- "Pídele a Muse que ~", "que Grok Bot ~", "pon Muse como predeterminado"
+- En coreano también funciona: "피클한테 ~ 시켜", "피클 답 왔어?", "뮤즈한테 ~", "그록봇한테 ~", "기본을 뮤즈로 해 줘"
 
 ---
 
@@ -133,17 +135,87 @@ Pickle no tiene una API pública, así que oheasy llama directamente a los servi
 - macOS, Windows o Linux. No necesita Python: descarga un pequeño binario la primera vez (si no puede, usa Python 3).
 - La vista [Abrir en el navegador] necesita Node.js 18 o superior (también en Windows).
 - Una cuenta de Pickle (registro con Kakao o por teléfono)
+- Una cuenta de muse.ai para usar Muse
+- La app Grok Bot para macOS (con sesión iniciada) para usar Grok Bot
 
 ---
 
-## Meta Muse (no oficial, beta)
+## Usar varios bots — Pickle, Muse y Grok Bot
 
-oheasy también puede delegar tareas al agente personal de Meta, **Muse** (`muse.ai`). Añade `--to muse` a cualquier comando (p. ej. `oheasy ask --to muse "…"`). El panel y `oheasy view` combinan los mensajes de Pickle y Muse por orden de tiempo e indican quién los envió.
+Además de Pickle, oheasy puede encargar tareas directamente a **Muse** de Meta (`muse.ai`) y a **Grok Bot** (la app Grok Bot). Sin servidor de sala ni túnel: Claude Code envía cada tarea al bot, recibe la respuesta y reúne todo en un solo panel.
 
-- En macOS lee tu sesión de muse.ai desde navegadores Chromium o Firefox; la primera vez, si `security` pide leer la clave "Safe Storage", elige *Permitir siempre*. En Windows abre una pequeña ventana de inicio de sesión WebView2. Si nada funciona, pega la línea `Cookie` en `oheasy login --to muse --cookie-stdin`.
-- Las solicitudes de aprobación de Muse aparecen como tarjetas con las opciones del propio Muse.
-- La clave del servidor se fija por VM; cuando la VM se reactiva y la clave cambia, se vuelve a fijar, se registra y durante 10 minutos las aprobaciones requieren tu confirmación (`OHEASY_MUSE_STRICT_PIN=1` para detenerse).
-- **Es una reimplementación no oficial.** Meta puede cambiarla o bloquearla y tu cuenta podría ser restringida. Úsala solo con tu cuenta, para tus tareas, y nunca para envíos masivos o automatizados.
+### Conectar
+
+| Bot | Compatible | Qué hacer la primera vez |
+|-----|------------|--------------------------|
+| Pickle | macOS, Windows, Linux | `/oheasy login` — inicio de sesión con Kakao en el navegador |
+| Muse | macOS, Windows | Inicia sesión en muse.ai en el navegador y luego di "conecta Muse". En macOS se lee el inicio de sesión del navegador; en Windows aparece una pequeña ventana de inicio de sesión |
+| Grok Bot | macOS | Inicia sesión en la app Grok Bot y luego di "conecta Grok Bot". Envía al bot predeterminado de tu cuenta |
+
+En macOS, la primera vez aparece el aviso "security quiere acceder a '… Safe Storage'". Pulsa *Permitir siempre* y no volverá a preguntar. No tienes que escribir nada en el terminal: Claude lo ejecuta por ti.
+
+### Pedírselo a Claude
+
+Si nombras al bot en tu frase, la tarea va a ese bot.
+
+- "Pídele a Muse un vídeo vertical de 10 segundos con ambiente navideño"
+- "Pídele a Grok Bot que resuma, de los correos de esta semana, los que necesitan respuesta"
+- "Cambia a mi bot de investigación de Grok Bot" — cambia el destino a otro bot de tu cuenta de Grok Bot (asistente, investigación, etc.)
+- "Envía la misma pregunta a Pickle y a Muse y compara las respuestas"
+
+Si no nombras ningún bot, la tarea va al **bot predeterminado**. Al principio es Pickle; si dices algo como "a partir de ahora, Muse por defecto", cambia.
+
+### Usar el panel
+
+Al llamar a oheasy se abre un panel de mensajería al lado, donde las conversaciones de todos los bots con sesión iniciada se acumulan por orden de tiempo.
+
+```
+                Claude → Muse 19:55
+                 ╭────────────────────────╮
+                 │ Dime el tiempo en Seúl │
+                 ╰────────────────────────╯
+Muse 19:55
+╭───────────────────────────────────────────╮
+│ Hoy Seúl está nublado, máxima de 6 grados │
+╰───────────────────────────────────────────╯
+Muse 19:58
+  🎬 Vídeo con ambiente navideño [받아서 열기]
+Grok Bot · 승인 요청 20:01
+╭──────────────────────────────────────╮
+│ Hay que aprobar la edición de        │
+│ archivos en el Mac Studio            │
+╰──────────────────────────────────────╯
+╭ 에이전트에게 보내기 ─────────────────╮
+│ 받는 곳: Muse ⇄             send ⏎  │
+╰──────────────────────────────────────╯
+```
+
+- **Campo de entrada** — Lo que escribas aquí va directamente al bot indicado en `받는 곳` (destinatario), sin pasar por Claude. Cada vez que pulsas `받는 곳 ⇄` cambia en el orden Pickle → Muse → Grok Bot; al abrir el panel empieza con el bot predeterminado. La etiqueta del campo, `에이전트에게 보내기`, significa "enviar al agente".
+- **Burbujas** — A la derecha, lo que enviaste (con el remitente y el bot de destino, como `Claude → Muse`); a la izquierda, las respuestas del bot.
+- **Botones de tarjeta** — Si el bot ofrece opciones, aparecen botones numerados; al pulsar uno, respondes al bot que envió esa tarjeta. Para respuestas delicadas, como pagos o envíos, aparece una confirmación adicional. Las aprobaciones de la app Grok Bot se gestionan en la propia app Grok Bot (en el panel aparecen como `승인 요청`, "solicitud de aprobación").
+- **[받아서 열기]** (descargar y abrir) — Descarga el vídeo, la imagen o el documento que creó el bot y lo abre con la app predeterminada. Se guarda en `~/Downloads/oheasy`.
+- **[브라우저로 보기]** (ver en el navegador) — Muestra la misma conversación en grande en una ventana del navegador.
+
+Muse tiene una conexión pesada, así que se comprueban nuevas respuestas cada 20 segundos; con Pickle y Grok Bot, cada 4 segundos. Si una respuesta llega tarde, después de que Claude haya terminado de esperar, una notificación vuelve a despertar a Claude para que la ordene.
+
+### Resumen de comandos
+
+Son comandos que Claude ejecuta por ti. No hace falta escribirlos, pero sirven para ver qué ocurre.
+
+| Comando | Qué hace |
+|---------|----------|
+| `oheasy ask --to <bot> "<tarea>"` | Envía y espera la respuesta |
+| `oheasy wait --to <bot>` · `read --to <bot> --late` | Esperar más · leer una respuesta tardía |
+| `oheasy answer --to <bot> <número>` | Responder a una tarjeta de confirmación |
+| `oheasy fetch --to muse <dirección del archivo>` | Descargar un archivo creado por Muse |
+| `oheasy login --to <bot>` · `status --to <bot>` | Conectar · comprobar el estado (con Grok Bot, elige el bot de destino con `--bot <nombre>`) |
+| `oheasy config default-to <bot>` | Cambiar el bot predeterminado (`<bot>` es `pickle`, `muse` o `grok`) |
+
+### Notas por bot
+
+- **Muse** — La VM de Muse descansa y, al despertar, la primera solicitud tarda decenas de segundos y se genera una nueva clave de cifrado del servidor. oheasy recuerda la clave por VM; si cambia, la vuelve a recordar y deja constancia en el registro. Durante los 10 minutos posteriores al cambio, las respuestas de aprobación piden una confirmación adicional.
+- **Grok Bot** — Usa el inicio de sesión guardado por la app Grok Bot. Si no abres la app durante mucho tiempo, el inicio de sesión puede caducar; si aparece un error, abre la app una vez. Por ahora solo funciona en macOS.
+- **Es una conexión no oficial.** Tanto Muse como Grok Bot usan comunicación interna no pública, así que el servicio puede cambiarla o bloquearla en cualquier momento y tu cuenta podría ser restringida. Úsala solo con tu propia cuenta y para tus propias tareas, y no para envíos masivos o repetidos de forma automática.
 
 ---
 

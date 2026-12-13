@@ -220,6 +220,7 @@ async function bootMulti($: any, on: any, runs: string[][]) {
     const argv: string[] = e.argv ?? []
     runs.push(argv.slice(1))
     if (argv.includes('answer-check')) return { value: { exitCode: 0, stdout: JSON.stringify({ gated: false }), stderr: '' } }
+    if (argv.includes('config')) return { value: { exitCode: 0, stdout: JSON.stringify({ default_to: 'muse' }), stderr: '' } }
     if (argv.includes('fetch')) return { value: { exitCode: 0, stdout: JSON.stringify({ saved: '/tmp/xmas.mp4' }), stderr: '' } }
     return { value: { exitCode: 0, stdout: JSON.stringify({ entries: mixed, at: 1796000200, new: 0 }), stderr: '' } }
   })
@@ -267,10 +268,11 @@ test('multi-bot: 입력창은 "에이전트에게 보내기"이고 받는 곳을
   await bootMulti($, on, runs)
   const ui = await $.ui.mount(pane(0, 80))
   expect((await ui.find({ type: 'Input' }))?.props?.placeholder).toBe('에이전트에게 보내기')
-  expect((await ui.find({ key: 'to' }))?.text).toMatch(/받는 곳: 피클/)
+  expect((await ui.find({ key: 'to' }))?.text).toMatch(/받는 곳: 뮤즈/) // 기본 봇(config)으로 시작
   await ui.press({ key: 'to' })
+  expect((await ui.find({ key: 'to' }))?.text).toMatch(/받는 곳: 그록봇/)
   await ui.input({ key: 'say', text: '안녕' })
   await ui.press({ key: 'send' })
-  expect(runs.some(a => a.join(' ') === '--to muse send 안녕 --from pane')).toBe(true)
+  expect(runs.some(a => a.join(' ') === '--to grok send 안녕 --from pane')).toBe(true)
   await ui.unmount()
 })

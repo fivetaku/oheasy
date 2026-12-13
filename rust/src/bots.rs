@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 pub fn logged_in(bot: &str) -> bool {
     match bot {
         "muse" => crate::muse_cli::logged_in(),
+        "grok" => crate::grok_cli::logged_in(),
         _ => false,
     }
 }
@@ -15,6 +16,7 @@ pub fn logged_in(bot: &str) -> bool {
 pub fn poll(bot: &str) -> Result<Value, String> {
     match bot {
         "muse" => crate::muse_cli::poll(),
+        "grok" => crate::grok_cli::poll(),
         _ => Err(format!("unknown_bot {bot}")),
     }
 }
@@ -22,6 +24,7 @@ pub fn poll(bot: &str) -> Result<Value, String> {
 pub fn send(bot: &str, text: &str, source: &str, ledger_text: Option<&str>) -> Value {
     match bot {
         "muse" => crate::muse_cli::send(text, source, ledger_text),
+        "grok" => crate::grok_cli::send(text, source, ledger_text),
         _ => json!({"sent": false, "error": "unknown_bot"}),
     }
 }
