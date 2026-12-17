@@ -5,7 +5,6 @@
 use crate::core::{self, append, bot_home, read_json};
 use crate::fsutil::{now, write_private};
 use serde_json::{json, Value};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 const SERVICE: &str = "https://api2.cursor.sh/aiserver.v1.GrokBotService/";
@@ -31,10 +30,29 @@ pub fn logged_in() -> bool {
     account_path().exists() && app_data().join("sand-secrets.json").exists()
 }
 
-/// 앱 저장소의 접근 토큰. 앱이 갱신하므로 매번 새로 읽는다(한 실행 안에서는 한 번).
+/// 앱 저장소의 접근 토큰. 앱이 갱신하므로 저장하지 않고 읽는다(한 실행 안에서는 캐시, 401 뒤에는 다시 읽음).
 fn access_token() -> Result<String, Value> {
-    static T: OnceLock<Result<String, String>> = OnceLock::new();
-    T.get_or_init(|| {
+    static T: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    if TOKEN_RESET.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        *T.lock().unwrap() = None;
+    }
+    if let Some(t) = T.lock().unwrap().clone() {
+        return Ok(t);
+    }
+    let t = read_token()?;
+    *T.lock().unwrap() = Some(t.clone());
+    Ok(t)
+}
+
+fn forget_token() {
+    // access_token 안의 캐시를 비운다
+    TOKEN_RESET.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+static TOKEN_RESET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn read_token() -> Result<String, Value> {
+    (|| {
         if let Ok(t) = std::env::var("OHEASY_GROK_TOKEN") {
             return Ok(t); // 시험용(가짜 서버)
         }
@@ -50,9 +68,8 @@ fn access_token() -> Result<String, Value> {
         let bytes = base64::engine::general_purpose::STANDARD.decode(enc).map_err(|_| "app_format: 토큰 형식이 다르다".to_string())?;
         let pw = safe_storage_password()?;
         crate::cookies::chromium_decrypt(pw.trim_end_matches('\n').as_bytes(), &bytes, 0).ok_or_else(|| "decrypt: 토큰을 풀지 못했다".to_string())
-    })
-    .clone()
-    .map_err(|e| {
+    })()
+    .map_err(|e: String| {
         let (code, detail) = e.split_once(": ").unwrap_or(("error", e.as_str()));
         err(code, detail)
     })
@@ -87,8 +104,37 @@ fn base() -> String {
     std::env::var("OHEASY_GROK_BASE").unwrap_or_else(|_| SERVICE.into())
 }
 
-/// 서비스 RPC 한 번(JSON). 실패는 상태 코드와 짧은 사유만 돌려준다.
+/// 앱이 꺼져 있으면 토큰이 갱신되지 않아 401이 난다(2026-12-17 실측: 앱을 켜자 바로 통과).
+/// 맥에서는 앱을 화면 앞으로 가져오지 않고(-g) 켠 뒤 토큰이 바뀌거나 통할 때까지 잠깐 기다린다.
+fn wake_app() -> bool {
+    if !cfg!(target_os = "macos") || std::env::var("OHEASY_GROK_NO_WAKE").is_ok() {
+        return false;
+    }
+    std::process::Command::new("/usr/bin/open").args(["-g", "-a", "Grok Bot"]).status().map(|s| s.success()).unwrap_or(false)
+}
+
+/// 서비스 RPC. 401·403이면 앱을 깨우고 토큰을 다시 읽어 최대 40초 동안 다시 시도한다.
 fn call(rpc: &str, body: &Value) -> Result<Value, Value> {
+    match call_once(rpc, body) {
+        Err(e) if e["auth"] == true => {
+            if !wake_app() {
+                return Err(e);
+            }
+            let deadline = now() + 40.0;
+            loop {
+                std::thread::sleep(Duration::from_secs(3));
+                forget_token();
+                match call_once(rpc, body) {
+                    Err(e2) if e2["auth"] == true && now() < deadline => continue,
+                    other => return other,
+                }
+            }
+        }
+        other => other,
+    }
+}
+
+fn call_once(rpc: &str, body: &Value) -> Result<Value, Value> {
     let token = access_token()?;
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(45)).redirects(0).build();
     let r = agent
@@ -105,8 +151,13 @@ fn call(rpc: &str, body: &Value) -> Result<Value, Value> {
         Err(ureq::Error::Status(code, resp)) => {
             let v: Value = serde_json::from_str(&resp.into_string().unwrap_or_default()).unwrap_or(Value::Null);
             let why = v.get("message").or(v.get("code")).and_then(Value::as_str).unwrap_or("").chars().take(160).collect::<String>();
-            let hint = if code == 401 || code == 403 { " — Grok Bot 앱을 열어 다시 로그인한다" } else { "" };
-            Err(err("http", format!("{rpc} {code} {why}{hint}")))
+            let auth = code == 401 || code == 403;
+            let hint = if auth { " — Grok Bot 앱에 로그인돼 있는지 확인한다" } else { "" };
+            let mut e = err("http", format!("{rpc} {code} {why}{hint}"));
+            if auth {
+                e["auth"] = json!(true);
+            }
+            Err(e)
         }
         Err(e) => Err(err("network", format!("{rpc} {e}"))),
     }
