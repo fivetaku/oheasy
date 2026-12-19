@@ -143,3 +143,24 @@ fn default_to_routes_send_but_not_login() {
     let st = h.json(&m.base, &["status"]);
     assert_eq!(st["default_to"], "muse", "{st}");
 }
+
+/// 피클이 갱신을 401(app_proof_required)로 거절하면 한 번만 시도하고, 다시 로그인할 때까지 서버를 다시 두드리지 않는다.
+#[test]
+fn refresh_rejection_stops_retry_storm() {
+    use std::sync::Arc;
+    let route: Route = Arc::new(|m, p, _b| match (m, p.split('?').next().unwrap_or(p)) {
+        ("POST", "/api/login-sessions/refresh") => (401, json!({"detail": "app_proof_required"})),
+        _ => (404, json!({"detail": "not_found"})),
+    });
+    let m = Mock::start(route);
+    let h = Home::new("refresh-block");
+    h.plant_session(-10.0); // 만료된 토큰 → 갱신 시도
+    for _ in 0..3 {
+        let _ = h.run(&m.base, &["poll"]);
+    }
+    let _ = h.run(&m.base, &["status"]);
+    assert_eq!(m.count(|r| r.path == "/api/login-sessions/refresh"), 1, "거절 뒤에는 다시 갱신하지 않아야 한다");
+    let st = h.json(&m.base, &["status"]);
+    assert_eq!(st["logged_in"], false, "{st}");
+    assert!(st["refresh_blocked"].as_str().unwrap_or("").contains("app_proof_required"), "{st}");
+}

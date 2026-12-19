@@ -219,13 +219,24 @@ pub fn store_kind() -> Option<String> {
 
 /// 로그아웃: 보관소 항목과 메타 파일을 지운다.
 pub fn forget() {
+    let _ = std::fs::remove_file(refresh_block_path());
     crate::store::del(SESSION_KEY);
     let _ = std::fs::remove_file(sess_path());
 }
 
 /// 유효한 액세스 토큰. 만료가 가까우면 회전형 리프레시로 갱신하고 새 세션 토큰을 즉시 저장한다.
 /// 호출자는 프로세스 간 잠금(core::locked) 안에서 불러야 한다.
+/// 갱신이 401로 거절되면 표식을 남겨 다시 로그인할 때까지 서버에 재시도하지 않는다
+/// (2026-12-19 실측: 패널 4초 폴링이 거절된 갱신을 5천 번 넘게 반복했다).
+pub fn refresh_block_path() -> std::path::PathBuf {
+    crate::fsutil::home().join("refresh_blocked.json")
+}
+
 pub fn jwt() -> Result<String, String> {
+    if let Some(b) = crate::fsutil::read_json_file(&refresh_block_path()) {
+        let code = b.get("code").and_then(Value::as_str).unwrap_or("");
+        return Err(format!("refresh 거절됨({code}) — 다시 로그인해야 한다"));
+    }
     let mut s = load().ok_or("세션이 없습니다")?;
     let exp = s.get("jwt_exp").and_then(Value::as_f64).unwrap_or(0.0);
     if exp - 60.0 > now() {
@@ -243,6 +254,9 @@ pub fn jwt() -> Result<String, String> {
     );
     if st != 200 {
         let code = d.get("detail").or(d.get("error")).and_then(Value::as_str).map(|c| crate::secret::scrub(c)).unwrap_or_default();
+        if st == 401 || st == 403 {
+            let _ = crate::fsutil::write_private(&refresh_block_path(), &json!({"status": st, "code": code, "at": now()}));
+        }
         return Err(format!("refresh 실패 {st} {code}").trim().to_string());
     }
     let j = d.get("login_session_jwt").and_then(Value::as_str).ok_or("refresh 응답에 jwt 없음")?.to_string();
@@ -256,6 +270,7 @@ pub fn jwt() -> Result<String, String> {
 }
 
 pub fn issued(d2: &Value) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(refresh_block_path());
     save(&json!({
         "token": d2.get("login_session_token"),
         "jwt": d2.get("login_session_jwt"),

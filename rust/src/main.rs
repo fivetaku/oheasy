@@ -133,7 +133,7 @@ fn status() {
         "open_cards": open_cards, "home": fsutil::home(), "store": api::store_kind(),
         "waiting": core::waiting_path().exists(), "pending_reply": core::pending_cmd_path().exists(),
         "next": if ok { Value::Null } else { json!(LOGIN_NEXT) },
-        "default_to": core::default_bot(), "engine": "rust", "version": env!("CARGO_PKG_VERSION"),
+        "refresh_blocked": crate::fsutil::read_json_file(&api::refresh_block_path()).and_then(|b| b.get("code").and_then(Value::as_str).map(String::from)), "default_to": core::default_bot(), "engine": "rust", "version": env!("CARGO_PKG_VERSION"),
     }));
 }
 
