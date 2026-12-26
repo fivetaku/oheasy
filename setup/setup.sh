@@ -28,6 +28,17 @@
 # an explicit "star yes" / "autoupdate yes".
 set -uo pipefail
 
+# --- Codex guard: Codex CLI also runs this script; there it must do nothing at all. ---
+# Codex layout: <codex_home>/plugins/cache/<mkt>/<plugin>/<ver>/ with <codex_home>/config.toml
+# and no plugins/installed_plugins.json. Claude has installed_plugins.json (and no config.toml).
+_gp_root="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
+case "$_gp_root" in
+  */plugins/cache/*/*/*)
+    _gp_home="$(cd "$_gp_root/../../../../.." 2>/dev/null && pwd)"
+    if [ -f "$_gp_home/config.toml" ] && [ ! -e "$_gp_home/plugins/installed_plugins.json" ]; then exit 0; fi ;;
+esac
+unset _gp_root _gp_home
+
 PLUGIN="oheasy"
 OWN_REPO="fivetaku/oheasy"
 HUB_REPO="fivetaku/gptaku_plugins"
@@ -76,7 +87,7 @@ refresh_notifier >/dev/null 2>&1 || true
 # assistant turns and JSON structure, which are ASCII-heavy and would skew to English).
 detect_lang() {
   command -v python3 >/dev/null 2>&1 || { echo en; return; }
-  python3 - "$CONFIG_DIR/projects" 2>/dev/null <<'PY' || echo en
+  python3 -I -X utf8 - "$CONFIG_DIR/projects" 2>/dev/null <<'PY' || echo en
 import sys, os, glob, json
 base = sys.argv[1]
 try:
@@ -157,7 +168,7 @@ write_autoupdate() {  # $1 = decision (yes|no|asked|already-on)  $2 = result sta
 # (extraKnownMarketplaces) wins over the known_marketplaces.json entry.
 autoupdate_state() {
   command -v python3 >/dev/null 2>&1 || { echo unknown; return; }
-  python3 - "$KNOWN_MP" "$CONFIG_DIR/settings.json" "$MARKETPLACE_NAME" 2>/dev/null <<'PY' || echo unknown
+  python3 -I -X utf8 - "$KNOWN_MP" "$CONFIG_DIR/settings.json" "$MARKETPLACE_NAME" 2>/dev/null <<'PY' || echo unknown
 import json, sys
 known_p, settings_p, name = sys.argv[1:4]
 def load(p):
@@ -186,7 +197,7 @@ if [ "${1:-}" = "autoupdate" ]; then
   fi
   STATUS="error"
   if command -v python3 >/dev/null 2>&1; then
-    STATUS=$(python3 - "$KNOWN_MP" "$CONFIG_DIR/settings.json" "$MARKETPLACE_NAME" 2>/dev/null <<'PY' || echo error
+    STATUS=$(python3 -I -X utf8 - "$KNOWN_MP" "$CONFIG_DIR/settings.json" "$MARKETPLACE_NAME" 2>/dev/null <<'PY' || echo error
 import json, os, shutil, sys, tempfile, time
 known_p, settings_p, name = sys.argv[1:4]
 try:
