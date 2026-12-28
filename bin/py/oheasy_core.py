@@ -249,9 +249,26 @@ SLICE = 600
 
 def _alive(pid):
     try:
-        os.kill(int(pid), 0)
+        pid = int(pid)
+    except (ValueError, TypeError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        # Windows에서 os.kill(pid, 0)은 존재 확인이 아니다(0 = CTRL_C_EVENT, 대상을 끝낼 수 있다). Rust판 alive()와 같은 방식으로 본다.
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k32.GetExitCodeProcess(h, ctypes.byref(code)) and code.value == 259  # STILL_ACTIVE
+        k32.CloseHandle(h)
+        return bool(ok)
+    try:
+        os.kill(pid, 0)
         return True
-    except (OSError, ValueError, TypeError):
+    except OSError:
         return False
 
 
